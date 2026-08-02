@@ -43,6 +43,12 @@ The login screen has one-click buttons for each demo role.
 
 ---
 
+## ☁️ Deploying
+
+See **[DEPLOY.md](DEPLOY.md)** for a step-by-step Vercel guide (frontend + backend as two projects, with Neon for PostgreSQL), including the serverless trade-offs and a comparison with container hosts like Render and Railway.
+
+---
+
 ## 🏗 Architecture
 
 ```
@@ -52,8 +58,11 @@ barber system/
 ├── .env                          # ready-to-run configuration
 │
 ├── backend/                      # Node 20 · Express · Prisma · PostgreSQL
+│   ├── api/index.js              # Vercel serverless entry (wraps the app)
+│   ├── vercel.json               # function config + routing
 │   ├── prisma/
 │   │   ├── schema.prisma         # the ERD — every table carries branch_id
+│   │   ├── migrations/           # committed SQL, applied by `migrate deploy`
 │   │   └── seed.js               # 3 branches, 60 days of trading history
 │   └── src/
 │       ├── app.js                # middleware pipeline

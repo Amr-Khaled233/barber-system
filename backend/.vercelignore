@@ -1,0 +1,6 @@
+Dockerfile
+.dockerignore
+docker-entrypoint.sh
+docker-entrypoint.dev.sh
+node_modules
+*.log

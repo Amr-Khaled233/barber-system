@@ -2,6 +2,12 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
+// The seed runs standalone (no app config loaded), so mirror the pooled URL
+// into DIRECT_URL here too — see src/config/env.js for the reasoning.
+if (!process.env.DIRECT_URL && process.env.DATABASE_URL) {
+  process.env.DIRECT_URL = process.env.DATABASE_URL;
+}
+
 const prisma = new PrismaClient();
 
 const OWNER_EMAIL = process.env.SEED_OWNER_EMAIL ?? 'owner@barber.local';

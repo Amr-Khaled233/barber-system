@@ -2,6 +2,13 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+// Prisma resolves `directUrl` straight from the process environment. Single
+// database setups (local, Docker) have no separate unpooled URL, so mirror
+// DATABASE_URL into it before any Prisma client is constructed.
+if (!process.env.DIRECT_URL && process.env.DATABASE_URL) {
+  process.env.DIRECT_URL = process.env.DATABASE_URL;
+}
+
 function required(key, fallback) {
   const value = process.env[key] ?? fallback;
   if (value === undefined || value === '') {
@@ -16,6 +23,8 @@ export const env = {
   port: Number(process.env.API_PORT ?? 4000),
 
   databaseUrl: required('DATABASE_URL'),
+  // Falls back to the pooled URL so a single-database setup needs no extra config.
+  directUrl: process.env.DIRECT_URL ?? process.env.DATABASE_URL,
 
   jwt: {
     accessSecret: required('JWT_ACCESS_SECRET', 'dev_access_secret_change_me_please_32chars'),

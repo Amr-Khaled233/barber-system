@@ -8,9 +8,11 @@ FROM node:20-alpine AS deps
 WORKDIR /app
 RUN apk add --no-cache openssl netcat-openbsd
 COPY package*.json ./
-RUN npm install
+# The schema must be present before `npm install`, because the postinstall
+# hook (needed so Vercel regenerates the client on cached installs) runs
+# `prisma generate` and would otherwise fail here.
 COPY prisma ./prisma
-RUN npx prisma generate
+RUN npm install
 
 
 # ---------- Stage 2: development (hot reload) ----------

@@ -10,11 +10,20 @@
 
 generator client {
   provider = "prisma-client-js"
+  // "native" covers local + the Alpine Docker image; the rhel target is the
+  // engine Vercel's Node runtime (Amazon Linux 2023) needs.
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
   provider = "postgresql"
+  // Pooled connection — what the application uses at runtime. On serverless
+  // this should be a pgbouncer/pooler URL, otherwise concurrent invocations
+  // exhaust the database's connection limit.
   url      = env("DATABASE_URL")
+  // Unpooled connection — migrations and introspection cannot run through a
+  // transaction pooler. Locally and in Docker this is simply the same value.
+  directUrl = env("DIRECT_URL")
 }
 
 // ---------------------------------------------------------------- enums
