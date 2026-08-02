@@ -1,0 +1,111 @@
+services:
+  # ----------------------------------------------------------------
+  # PostgreSQL — persistent volume so data survives container restarts
+  # ----------------------------------------------------------------
+  db:
+    image: postgres:16-alpine
+    container_name: barber_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - barber_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [barber_net]
+
+  # ----------------------------------------------------------------
+  # Backend API (Express + Prisma)
+  # Runs migrations + seed automatically on first boot.
+  # ----------------------------------------------------------------
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: ${API_BUILD_TARGET:-production}
+    container_name: barber_api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      DATABASE_URL: ${DATABASE_URL}
+      API_PORT: ${API_PORT:-4000}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
+      JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-7d}
+      CORS_ORIGIN: ${CORS_ORIGIN}
+      SEED_OWNER_EMAIL: ${SEED_OWNER_EMAIL}
+      SEED_OWNER_PASSWORD: ${SEED_OWNER_PASSWORD}
+      SEED_DEFAULT_PASSWORD: ${SEED_DEFAULT_PASSWORD}
+    ports:
+      - "${API_PORT:-4000}:4000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    networks: [barber_net]
+
+  # ----------------------------------------------------------------
+  # Frontend (React + Vite). In production target it is built to
+  # static files and served by nginx.
+  # ----------------------------------------------------------------
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: ${WEB_BUILD_TARGET:-production}
+      args:
+        VITE_API_URL: ${VITE_API_URL}
+    container_name: barber_web
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      VITE_API_URL: ${VITE_API_URL}
+    ports:
+      - "${WEB_PORT:-5173}:80"
+    networks: [barber_net]
+
+  # ----------------------------------------------------------------
+  # Adminer — visual DB management during development
+  # ----------------------------------------------------------------
+  adminer:
+    image: adminer:latest
+    container_name: barber_adminer
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+      ADMINER_DESIGN: dracula
+    ports:
+      - "${ADMINER_PORT:-8081}:8080"
+    networks: [barber_net]
+
+volumes:
+  barber_pgdata:
+    name: barber_pgdata
+
+networks:
+  barber_net:
+    name: barber_net
+    driver: bridge

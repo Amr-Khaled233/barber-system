@@ -1,0 +1,36 @@
+# ==============================================================
+#  Development overrides — picked up AUTOMATICALLY by
+#  `docker compose up`. It mounts the source code into the
+#  containers so every edit hot-reloads instantly.
+#
+#  To run the production-like build instead:
+#     docker compose -f docker-compose.yml up --build
+# ==============================================================
+services:
+  api:
+    build:
+      target: development
+    command: sh ./docker-entrypoint.dev.sh
+    environment:
+      NODE_ENV: development
+      # Needed for file watching on Windows / macOS bind mounts
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - ./backend:/app
+      # Keep container-installed node_modules (native binaries differ from host)
+      - /app/node_modules
+
+  web:
+    build:
+      target: development
+    # Vite listens on container port 80 — the same port nginx uses in the
+    # production target — so the port mapping in docker-compose.yml stays
+    # correct in both modes. (Compose merges `ports` lists rather than
+    # replacing them, so redeclaring it here would double-bind the host port.)
+    command: npm run dev -- --host 0.0.0.0 --port 80
+    environment:
+      VITE_API_URL: ${VITE_API_URL}
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules

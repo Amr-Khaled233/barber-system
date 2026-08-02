@@ -1,0 +1,37 @@
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+function required(key, fallback) {
+  const value = process.env[key] ?? fallback;
+  if (value === undefined || value === '') {
+    throw new Error(`Missing required environment variable: ${key}`);
+  }
+  return value;
+}
+
+export const env = {
+  nodeEnv: process.env.NODE_ENV ?? 'development',
+  isProd: process.env.NODE_ENV === 'production',
+  port: Number(process.env.API_PORT ?? 4000),
+
+  databaseUrl: required('DATABASE_URL'),
+
+  jwt: {
+    accessSecret: required('JWT_ACCESS_SECRET', 'dev_access_secret_change_me_please_32chars'),
+    refreshSecret: required('JWT_REFRESH_SECRET', 'dev_refresh_secret_change_me_please_32chars'),
+    accessTtl: process.env.JWT_ACCESS_TTL ?? '15m',
+    refreshTtl: process.env.JWT_REFRESH_TTL ?? '7d',
+  },
+
+  corsOrigins: (process.env.CORS_ORIGIN ?? 'http://localhost:5173')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean),
+
+  seed: {
+    ownerEmail: process.env.SEED_OWNER_EMAIL ?? 'owner@barber.local',
+    ownerPassword: process.env.SEED_OWNER_PASSWORD ?? 'Owner@1234',
+    defaultPassword: process.env.SEED_DEFAULT_PASSWORD ?? 'Pass@1234',
+  },
+};

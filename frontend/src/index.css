@@ -1,0 +1,119 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  .dark {
+    color-scheme: dark;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-ink-50 text-ink-900 antialiased;
+    @apply dark:bg-ink-950 dark:text-ink-100;
+    font-feature-settings: 'cv02', 'cv03', 'cv04';
+  }
+
+  /* Arabic gets its own face — Inter has no Arabic coverage. */
+  html[lang='ar'] body {
+    @apply font-arabic;
+  }
+
+  ::-webkit-scrollbar {
+    @apply w-2 h-2;
+  }
+  ::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-ink-300 dark:bg-ink-700 rounded-full;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-ink-400 dark:bg-ink-600;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-gold-500 ring-offset-2 ring-offset-white dark:ring-offset-ink-950;
+  }
+}
+
+@layer components {
+  .card {
+    @apply bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-800
+           rounded-xl shadow-card dark:shadow-card-dark;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5
+           text-sm font-semibold transition-all duration-150
+           disabled:opacity-50 disabled:cursor-not-allowed select-none
+           active:scale-[.98];
+  }
+  .btn-primary {
+    @apply btn bg-gold-500 text-ink-950 hover:bg-gold-400 shadow-sm;
+  }
+  .btn-secondary {
+    @apply btn bg-ink-100 text-ink-800 hover:bg-ink-200
+           dark:bg-ink-800 dark:text-ink-100 dark:hover:bg-ink-700;
+  }
+  .btn-ghost {
+    @apply btn bg-transparent text-ink-600 hover:bg-ink-100
+           dark:text-ink-300 dark:hover:bg-ink-800;
+  }
+  .btn-danger {
+    @apply btn bg-red-600 text-white hover:bg-red-700;
+  }
+  .btn-sm {
+    @apply px-3 py-1.5 text-xs;
+  }
+
+  .input {
+    @apply w-full rounded-lg border border-ink-200 bg-white px-3.5 py-2.5 text-sm
+           text-ink-900 placeholder:text-ink-400
+           focus:border-gold-500 focus:ring-1 focus:ring-gold-500
+           dark:border-ink-700 dark:bg-ink-900 dark:text-ink-100
+           dark:placeholder:text-ink-500 transition-colors;
+  }
+  .label {
+    @apply block text-xs font-semibold uppercase tracking-wide
+           text-ink-500 dark:text-ink-400 mb-1.5;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5
+           text-xs font-semibold whitespace-nowrap;
+  }
+
+  .table-wrap {
+    @apply overflow-x-auto -mx-4 sm:mx-0 sm:rounded-xl;
+  }
+  .table {
+    @apply w-full text-sm border-collapse;
+  }
+  .table thead th {
+    @apply bg-ink-100 dark:bg-ink-800/60 px-4 py-3
+           text-start text-xs font-bold uppercase tracking-wider
+           text-ink-500 dark:text-ink-400 whitespace-nowrap;
+  }
+  .table tbody td {
+    @apply px-4 py-3 border-t border-ink-100 dark:border-ink-800 align-middle;
+  }
+  .table tbody tr:hover {
+    @apply bg-ink-50 dark:bg-ink-800/40;
+  }
+
+  .skeleton {
+    @apply animate-pulse rounded bg-ink-200 dark:bg-ink-800;
+  }
+}
+
+/* Recharts needs a nudge to respect RTL layout */
+[dir='rtl'] .recharts-wrapper {
+  direction: ltr;
+}
