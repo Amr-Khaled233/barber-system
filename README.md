@@ -190,6 +190,8 @@ docker compose down               # stop (data survives)
 docker compose down -v            # stop AND wipe the database
 ```
 
+> **Switching between the two modes needs `--build`.** They build different image targets — dev runs the Vite server, production serves static files from nginx. Without `--build`, Compose reuses whichever image is already there, and the web container exits with code 127 (`npm: not found`, because nginx has no Node). Use `docker compose up -d --build` when moving between them.
+
 ### Database tasks
 
 ```bash
