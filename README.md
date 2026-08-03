@@ -16,7 +16,7 @@ cd barber-system
 docker compose up --build
 ```
 
-That's it. The stack starts, waits for PostgreSQL, applies the schema, and seeds 60 days of realistic demo data across 3 branches.
+That's it. The stack starts, waits for PostgreSQL, applies the schema, and seeds 60 days of realistic demo data across 2 branches — **Helwan** (فرع حلوان) and **Mayo** (فرع مايو).
 
 | Service | URL | Notes |
 |---|---|---|
@@ -33,19 +33,19 @@ That's it. The stack starts, waits for PostgreSQL, applies the schema, and seeds
 | Role | Email | Password |
 |---|---|---|
 | Owner / Super Admin | `owner@barber.local` | `Owner@1234` |
-| Branch Manager | `manager.maadi@barber.local` | `Pass@1234` |
-| Deputy Manager | `deputy.maadi@barber.local` | `Pass@1234` |
-| Receptionist | `reception.maadi@barber.local` | `Pass@1234` |
+| Branch Manager — Helwan | `manager.helwan@barber.local` | `Pass@1234` |
+| Branch Manager — Mayo | `manager.mayo@barber.local` | `Pass@1234` |
+| Deputy Manager | `deputy.helwan@barber.local` | `Pass@1234` |
+| Receptionist | `reception.helwan@barber.local` | `Pass@1234` |
 | Barber | `mostafa@barber.local` | `Pass@1234` |
 
-Other branches: `manager.nasr@barber.local`, `manager.alex@barber.local` (same password).
-The login screen has one-click buttons for each demo role.
+The login screen has one-click buttons for each demo role. Add further branches from the Branches screen as the owner.
 
 ---
 
 ## ☁️ Deploying
 
-See **[DEPLOY.md](DEPLOY.md)** for a step-by-step Vercel guide (frontend + backend as two projects, with Neon for PostgreSQL), including the serverless trade-offs and a comparison with container hosts like Render and Railway.
+See **[DEPLOY.md](DEPLOY.md)** for a step-by-step Vercel guide. Both services deploy as **one project on one domain** (frontend at `/`, API at `/api`) via the root [`vercel.json`](vercel.json), with Neon for PostgreSQL — which means no CORS configuration at all. The guide also covers the serverless trade-offs and a comparison with container hosts like Render and Railway.
 
 ---
 
@@ -63,7 +63,7 @@ barber system/
 │   ├── prisma/
 │   │   ├── schema.prisma         # the ERD — every table carries branch_id
 │   │   ├── migrations/           # committed SQL, applied by `migrate deploy`
-│   │   └── seed.js               # 3 branches, 60 days of trading history
+│   │   └── seed.js               # 2 branches, 60 days of trading history
 │   └── src/
 │       ├── app.js                # middleware pipeline
 │       ├── auth/                 # JWT + permission catalogue
@@ -303,7 +303,7 @@ The defaults are tuned for a zero-friction demo. Before deploying for real:
 2. Change `POSTGRES_PASSWORD` and all seeded account passwords
 3. Remove `.env` from version control and inject secrets through your platform
 4. Delete the demo-account buttons in `frontend/src/pages/Login.jsx`
-5. Set `NODE_ENV=production` and narrow `CORS_ORIGIN` to your real domain
+5. Set `NODE_ENV=production`. `CORS_ORIGIN` is only needed when the frontend is served from a different domain than the API — same-origin deployments are detected automatically
 6. Put TLS in front of the stack and stop publishing the Postgres port
 7. Switch from `prisma db push` to `prisma migrate deploy` with committed migrations
 

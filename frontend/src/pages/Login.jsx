@@ -10,8 +10,8 @@ import { Spinner } from '../components/ui.jsx';
 
 const DEMO_ACCOUNTS = [
   { role: 'SUPER_ADMIN', email: 'owner@barber.local', password: 'Owner@1234' },
-  { role: 'BRANCH_MANAGER', email: 'manager.maadi@barber.local', password: 'Pass@1234' },
-  { role: 'RECEPTIONIST', email: 'reception.maadi@barber.local', password: 'Pass@1234' },
+  { role: 'BRANCH_MANAGER', email: 'manager.helwan@barber.local', password: 'Pass@1234' },
+  { role: 'RECEPTIONIST', email: 'reception.helwan@barber.local', password: 'Pass@1234' },
   { role: 'BARBER', email: 'mostafa@barber.local', password: 'Pass@1234' },
 ];
 

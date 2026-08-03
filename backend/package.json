@@ -14,6 +14,7 @@
     "prisma:push": "prisma db push",
     "prisma:studio": "prisma studio",
     "seed": "node prisma/seed.js",
+    "db:reset": "prisma migrate reset --force",
     "vercel-build": "prisma generate && prisma migrate deploy",
     "postinstall": "prisma generate"
   },

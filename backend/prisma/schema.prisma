@@ -106,7 +106,7 @@ enum Theme {
 
 model Branch {
   id        String  @id @default(uuid())
-  code      String  @unique // short human code e.g. "MAADI"
+  code      String  @unique // short human code e.g. "HELWAN"
   name      String // English name
   nameAr    String // Arabic name
   address   String?

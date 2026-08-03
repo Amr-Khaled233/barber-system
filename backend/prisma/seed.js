@@ -16,19 +16,14 @@ const DEFAULT_PASSWORD = process.env.SEED_DEFAULT_PASSWORD ?? 'Pass@1234';
 
 const BRANCHES = [
   {
-    code: 'MAADI', name: 'Maadi Branch', nameAr: 'فرع المعادي',
-    city: 'Cairo', address: '12 Road 9, Maadi', addressAr: '١٢ شارع ٩، المعادي',
+    code: 'HELWAN', name: 'Helwan Branch', nameAr: 'فرع حلوان',
+    city: 'Helwan', address: '22 Ragheb St, Helwan', addressAr: '٢٢ شارع راغب، حلوان',
     phone: '+20 100 111 2233',
   },
   {
-    code: 'NASRCITY', name: 'Nasr City Branch', nameAr: 'فرع مدينة نصر',
-    city: 'Cairo', address: '45 Abbas El Akkad', addressAr: '٤٥ عباس العقاد',
+    code: 'MAYO', name: 'Mayo Branch', nameAr: 'فرع مايو',
+    city: 'Helwan', address: '7 Central St, Mayo', addressAr: '٧ الشارع المركزي، مايو',
     phone: '+20 100 444 5566',
-  },
-  {
-    code: 'ALEX', name: 'Alexandria Branch', nameAr: 'فرع الإسكندرية',
-    city: 'Alexandria', address: '8 Fouad St, Raml Station', addressAr: '٨ شارع فؤاد، محطة الرمل',
-    phone: '+20 100 777 8899',
   },
 ];
 
@@ -53,32 +48,23 @@ const CATEGORIES = [
 ];
 
 const STAFF_BY_BRANCH = {
-  MAADI: {
-    manager: { fullName: 'Ahmed Hassan', fullNameAr: 'أحمد حسن', email: 'manager.maadi@barber.local', phone: '+20 101 000 0001' },
-    deputy: { fullName: 'Omar Fathy', fullNameAr: 'عمر فتحي', email: 'deputy.maadi@barber.local', phone: '+20 101 000 0002' },
-    reception: { fullName: 'Nour Adel', fullNameAr: 'نور عادل', email: 'reception.maadi@barber.local', phone: '+20 101 000 0003' },
+  HELWAN: {
+    manager: { fullName: 'Ahmed Hassan', fullNameAr: 'أحمد حسن', email: 'manager.helwan@barber.local', phone: '+20 101 000 0001' },
+    deputy: { fullName: 'Omar Fathy', fullNameAr: 'عمر فتحي', email: 'deputy.helwan@barber.local', phone: '+20 101 000 0002' },
+    reception: { fullName: 'Nour Adel', fullNameAr: 'نور عادل', email: 'reception.helwan@barber.local', phone: '+20 101 000 0003' },
     barbers: [
       { fullName: 'Mostafa Kamel', fullNameAr: 'مصطفى كامل', email: 'mostafa@barber.local', commission: 45 },
       { fullName: 'Youssef Ali', fullNameAr: 'يوسف علي', email: 'youssef@barber.local', commission: 40 },
       { fullName: 'Karim Sabry', fullNameAr: 'كريم صبري', email: 'karim@barber.local', commission: 38 },
     ],
   },
-  NASRCITY: {
-    manager: { fullName: 'Mahmoud Zaki', fullNameAr: 'محمود زكي', email: 'manager.nasr@barber.local', phone: '+20 102 000 0001' },
+  MAYO: {
+    manager: { fullName: 'Mahmoud Zaki', fullNameAr: 'محمود زكي', email: 'manager.mayo@barber.local', phone: '+20 102 000 0001' },
     deputy: null,
-    reception: { fullName: 'Salma Ibrahim', fullNameAr: 'سلمى إبراهيم', email: 'reception.nasr@barber.local', phone: '+20 102 000 0003' },
+    reception: { fullName: 'Salma Ibrahim', fullNameAr: 'سلمى إبراهيم', email: 'reception.mayo@barber.local', phone: '+20 102 000 0003' },
     barbers: [
       { fullName: 'Hassan Gamal', fullNameAr: 'حسن جمال', email: 'hassan@barber.local', commission: 42 },
       { fullName: 'Tarek Nabil', fullNameAr: 'طارق نبيل', email: 'tarek@barber.local', commission: 40 },
-    ],
-  },
-  ALEX: {
-    manager: { fullName: 'Sherif Mounir', fullNameAr: 'شريف منير', email: 'manager.alex@barber.local', phone: '+20 103 000 0001' },
-    deputy: null,
-    reception: null,
-    barbers: [
-      { fullName: 'Amr Salah', fullNameAr: 'عمرو صلاح', email: 'amr@barber.local', commission: 44 },
-      { fullName: 'Ziad Hany', fullNameAr: 'زياد هاني', email: 'ziad@barber.local', commission: 36 },
     ],
   },
 };
@@ -140,8 +126,9 @@ async function main() {
 
     const services = [];
     for (const tpl of SERVICE_TEMPLATE) {
-      // Alexandria prices run ~10% lower — makes branch comparison meaningful.
-      const price = branch.code === 'ALEX' ? round2(tpl.price * 0.9) : tpl.price;
+      // Mayo prices run ~10% lower — makes the branch comparison report show
+      // a real difference rather than two identical columns.
+      const price = branch.code === 'MAYO' ? round2(tpl.price * 0.9) : tpl.price;
       const service = await prisma.service.create({
         data: {
           branchId: branch.id,
@@ -519,9 +506,10 @@ async function main() {
   console.log('Login credentials');
   console.log('------------------------------------------------');
   console.log(`Owner (all branches) : ${OWNER_EMAIL} / ${OWNER_PASSWORD}`);
-  console.log(`Branch manager       : manager.maadi@barber.local / ${DEFAULT_PASSWORD}`);
-  console.log(`Deputy manager       : deputy.maadi@barber.local / ${DEFAULT_PASSWORD}`);
-  console.log(`Receptionist         : reception.maadi@barber.local / ${DEFAULT_PASSWORD}`);
+  console.log(`Helwan manager       : manager.helwan@barber.local / ${DEFAULT_PASSWORD}`);
+  console.log(`Mayo manager         : manager.mayo@barber.local / ${DEFAULT_PASSWORD}`);
+  console.log(`Deputy manager       : deputy.helwan@barber.local / ${DEFAULT_PASSWORD}`);
+  console.log(`Receptionist         : reception.helwan@barber.local / ${DEFAULT_PASSWORD}`);
   console.log(`Barber               : mostafa@barber.local / ${DEFAULT_PASSWORD}`);
   console.log('------------------------------------------------\n');
 }

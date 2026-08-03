@@ -2,15 +2,23 @@
 
 النشر على Vercel — دليل خطوة بخطوة.
 
-Vercel runs **serverless functions**, not long-running containers, and it does not host PostgreSQL. So the deployment splits into three pieces:
+The project deploys as **one Vercel project containing two services**, using Vercel's [Services](https://vercel.com/docs/services) feature. Vercel does not host PostgreSQL, so the database lives elsewhere.
 
 | Piece | Where it goes |
 |---|---|
-| Frontend (Vite SPA) | Vercel project #1 — root directory `frontend` |
-| Backend (Express) | Vercel project #2 — root directory `backend` |
+| Frontend + Backend | **One** Vercel project, two services, one domain |
 | PostgreSQL | **External** — [Neon](https://neon.tech) free tier (recommended) |
 
-Everything needed is already committed: `backend/api/index.js`, `backend/vercel.json`, `frontend/vercel.json`, and real Prisma migration files.
+The root [`vercel.json`](vercel.json) declares both services and the routing between them:
+
+```
+https://your-app.vercel.app/          →  frontend service (Vite SPA)
+https://your-app.vercel.app/api/...   →  backend service (Express)
+```
+
+**The payoff is that both run on the same origin, so there is no CORS at all.** No `CORS_ORIGIN` to configure, no preflight failures, no mismatch between `https://` and `http://` — an entire category of deployment bugs simply doesn't exist. `VITE_API_URL` becomes the relative path `/api`.
+
+Everything needed is already committed: the root `vercel.json`, real Prisma migration files, and a `PORT`-aware server entrypoint.
 
 ---
 
@@ -55,21 +63,31 @@ DATABASE_URL="<pooled url>" DIRECT_URL="<direct url>" npx prisma migrate deploy
 DATABASE_URL="<pooled url>" DIRECT_URL="<direct url>" node prisma/seed.js
 ```
 
-`migrate deploy` creates all 22 tables. The seed is idempotent — it detects an existing owner account and skips, so re-running is safe.
+`migrate deploy` creates all 22 tables. The seed adds two branches — **Helwan** and **Mayo** — with staff, services, and 60 days of trading history.
 
-> **Skip the seed for a real deployment.** It creates demo staff with known passwords. Instead seed nothing and create your owner account manually (see *Going live for real* below).
+The seed is idempotent: it detects an existing owner account and skips, so re-running changes nothing. To wipe everything and start over:
+
+```bash
+npx prisma migrate reset --force      # drops, re-migrates, re-seeds
+```
+
+> **Skip the seed for a real deployment.** It creates demo staff with known passwords. Instead seed nothing and create your owner account manually (see *Going live for real* below), then add branches from the UI.
 
 ---
 
-## Step 3 — Deploy the backend
+## Step 3 — Deploy
 
 In Vercel: **Add New → Project → Import** your GitHub repo.
 
-| Setting | Value |
-|---|---|
-| **Root Directory** | `backend` ← **must be set**, or Vercel builds the wrong folder |
-| Framework Preset | Other |
-| Build / Install commands | leave blank — `backend/vercel.json` supplies them |
+Vercel reads the root `vercel.json`, detects both services, and shows them under **Application Preset → Services**:
+
+```
+barber-system
+├── frontend   Vite      /
+└── backend    Express   /api
+```
+
+**Leave Root Directory alone.** In services mode the root of the repo *is* the project root — each service points at its own folder via the `root` key in `vercel.json`. Setting a Root Directory here would hide the config file.
 
 Add these **Environment Variables** (Production + Preview):
 
@@ -82,7 +100,7 @@ Add these **Environment Variables** (Production + Preview):
 | `JWT_ACCESS_TTL` | `15m` |
 | `JWT_REFRESH_TTL` | `7d` |
 | `NODE_ENV` | `production` |
-| `CORS_ORIGIN` | frontend URL — fill in after step 4, then redeploy |
+| `VITE_API_URL` | `/api` |
 
 Generate secrets with:
 
@@ -90,49 +108,18 @@ Generate secrets with:
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Deploy, then confirm it's alive:
+Environment variables are shared across both services in one project, which is why the frontend's `VITE_API_URL` sits in the same list.
+
+> **No `CORS_ORIGIN` needed.** Both services answer on one domain, so requests are same-origin. The API recognises this automatically by comparing the `Origin` header against its own forwarded host. Only set `CORS_ORIGIN` if you later serve the frontend from a *different* domain.
+
+Hit **Deploy**, then check both surfaces:
 
 ```
-https://<your-api>.vercel.app/api/health
-→ {"status":"ok","service":"barber-system-api", ...}
+https://<your-app>.vercel.app/api/health   → {"status":"ok", ...}
+https://<your-app>.vercel.app/             → the login screen
 ```
 
----
-
-## Step 4 — Deploy the frontend
-
-**Add New → Project** → same repo again (a second Vercel project).
-
-| Setting | Value |
-|---|---|
-| **Root Directory** | `frontend` |
-| Framework Preset | Vite (auto-detected) |
-
-One environment variable:
-
-| Name | Value |
-|---|---|
-| `VITE_API_URL` | `https://<your-api>.vercel.app/api` ← note the trailing `/api` |
-
-> Vite inlines env vars at **build time**, not runtime. Changing `VITE_API_URL` requires a redeploy, not just a restart.
-
----
-
-## Step 5 — Close the CORS loop
-
-Go back to the **backend** project → Settings → Environment Variables → set:
-
-```
-CORS_ORIGIN = https://<your-frontend>.vercel.app
-```
-
-Redeploy the backend. Multiple origins are comma-separated (no spaces):
-
-```
-CORS_ORIGIN = https://app.example.com,https://barber-system.vercel.app
-```
-
-Open the frontend and log in. Done. ✅
+Log in and you're done. ✅
 
 ---
 
@@ -144,11 +131,11 @@ These are real behavioural differences from the Docker setup — worth knowing b
 
 **Rate limiting is weaker.** `express-rate-limit` keeps counters in memory, and every serverless instance has its own. The limits still work per-instance but are much looser overall. For real protection use Vercel's WAF, or move the limiter to Redis (`rate-limit-redis` + Upstash).
 
-**Request timeout.** Set to 30s in `backend/vercel.json`. A PDF/Excel export over a very wide date range on a large dataset could exceed it. Raise `maxDuration` (max 60s on Hobby, 300s on Pro) or narrow the range.
+**Request timeout.** A PDF/Excel export over a very wide date range on a large dataset can exceed the platform limit (60s on Hobby, longer on Pro). Narrow the range, or add a `functions` block with a higher `maxDuration` inside the `backend` service in `vercel.json`.
 
 **No background work.** Anything that needs to outlive a request (scheduled reports, cleanup jobs) needs [Vercel Cron](https://vercel.com/docs/cron-jobs) rather than an in-process timer.
 
-**Migrations don't run on deploy by default.** `vercel-build` does call `prisma migrate deploy`, but if you'd rather not have a deploy touch the schema, change `backend/package.json`:
+**Migrations run on every deploy.** `vercel-build` calls `prisma migrate deploy`. It's idempotent, so re-deploying is safe, but if you'd rather no deploy ever touch the schema, change `backend/package.json`:
 
 ```json
 "vercel-build": "prisma generate"
@@ -160,9 +147,9 @@ and run migrations manually from your machine as in step 2.
 
 ## Is Vercel the right host for this?
 
-Honestly: **the frontend, yes — unreservedly.** For the backend it's a reasonable fit but not the natural one. This API was designed as a long-running container: it holds database connections, keeps rate-limit state in memory, and generates PDFs in-process. All of that works on serverless, but with the caveats above.
+Honestly: **the frontend, yes — unreservedly.** For the backend it's a reasonable fit but not the natural one. This API was designed as a long-running container: it holds database connections, keeps rate-limit state in memory, and generates PDFs in-process. All of that works here, but with the caveats above.
 
-If the cold starts or the rate limiting bother you, a container host suits the backend better and takes less configuration than what's described here:
+If the cold starts or the rate limiting bother you, a container host suits the backend better:
 
 | Option | Notes |
 |---|---|
@@ -214,10 +201,30 @@ The RHEL engine isn't in the bundle. Confirm `backend/prisma/schema.prisma` has 
 `VITE_API_URL` is missing the `/api` suffix, so the token refresh call hits the wrong path.
 
 **404 on every API route**
-Root Directory isn't set to `backend`, so `vercel.json` and `api/index.js` were never picked up.
+A Root Directory was set on the project, so Vercel never saw the root `vercel.json`. Clear it — in services mode the repo root is the project root.
+
+**Vercel says "vercel.json required to deploy projects with multiple services"**
+The root `vercel.json` is missing or wasn't committed. Push it and press **Refresh** on the import screen.
+
+**The backend service fails to start**
+The `backend` service uses `entrypoint: "src/server.js"`, which binds to `process.env.PORT`. If your Vercel account runs Express services as functions rather than a server, switch the entrypoint to the serverless handler that's also committed:
+
+```json
+"backend": {
+  "root": "backend/",
+  "entrypoint": "api/index.js",
+  "functions": {
+    "api/index.js": {
+      "memory": 1024,
+      "maxDuration": 30,
+      "includeFiles": "node_modules/{.prisma/client,pdfkit/js/data}/**"
+    }
+  }
+}
+```
 
 **PDF export returns a 500**
-PDFKit's font metrics files weren't traced into the bundle. `backend/vercel.json` already handles this via `includeFiles`; if you edited that file, make sure `node_modules/pdfkit/js/data/**` is still included.
+Only applies to the serverless-handler variant above: PDFKit's font metrics are loaded from a constructed path that dependency tracing misses. Keep `node_modules/pdfkit/js/data/**` in `includeFiles`. Running as a server (the default) has the full `node_modules`, so this can't happen.
 
 **`P1001: Can't reach database server` — but the host is reachable**
 Almost always Neon's idle compute waking up more slowly than Prisma's 5-second default. Add `connect_timeout=30` to both URLs and run the command again; the failed attempt itself wakes the database, so a retry usually succeeds. Confirm it really is a timeout rather than a network block:

@@ -32,14 +32,29 @@ export function createApp() {
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(compression());
   app.use(
-    cors({
-      origin(origin, callback) {
-        // Allow same-origin / curl (no Origin header) and the configured list.
-        if (!origin || env.corsOrigins.includes(origin)) return callback(null, true);
-        callback(new Error(`Origin ${origin} is not allowed by CORS`));
-      },
-      credentials: true,
-      exposedHeaders: ['Content-Disposition'],
+    cors((req, callback) => {
+      const origin = req.headers.origin;
+
+      // Behind a proxy the real host arrives in the forwarded headers.
+      const proto = req.headers['x-forwarded-proto']?.split(',')[0].trim();
+      const host = req.headers['x-forwarded-host']?.split(',')[0].trim() || req.headers.host;
+      const selfOrigin = host ? `${proto || req.protocol || 'http'}://${host}` : null;
+
+      // Three cases are allowed:
+      //   • no Origin at all (curl, server-to-server)
+      //   • the request came from this same deployment — which is what happens
+      //     when the frontend and API share one domain, so that setup needs no
+      //     CORS configuration whatsoever
+      //   • an origin explicitly listed in CORS_ORIGIN (separate domains)
+      const allowed = !origin || origin === selfOrigin || env.corsOrigins.includes(origin);
+
+      // Deny by withholding the header rather than throwing: the browser blocks
+      // it correctly, and a rejected origin no longer surfaces as a 500.
+      callback(null, {
+        origin: allowed,
+        credentials: true,
+        exposedHeaders: ['Content-Disposition'],
+      });
     }),
   );
   app.use(express.json({ limit: '1mb' }));

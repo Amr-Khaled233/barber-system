@@ -20,7 +20,9 @@ function required(key, fallback) {
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   isProd: process.env.NODE_ENV === 'production',
-  port: Number(process.env.API_PORT ?? 4000),
+  // Managed hosts (Vercel services, Render, Railway, Fly) inject PORT and
+  // expect the server to bind to it; API_PORT is our own local convention.
+  port: Number(process.env.PORT ?? process.env.API_PORT ?? 4000),
 
   databaseUrl: required('DATABASE_URL'),
   // Falls back to the pooled URL so a single-database setup needs no extra config.
