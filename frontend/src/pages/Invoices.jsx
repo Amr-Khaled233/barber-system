@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Receipt, Plus, Undo2, Eye, Trash2, Check } from 'lucide-react';
+import { Receipt, Plus, Undo2, Eye, Check, Minus } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext.jsx';
 import { useI18n } from '../i18n/index.jsx';
@@ -10,7 +10,7 @@ import {
   LoadingBlock, ErrorBlock, Pagination, DateRangeFilter, Toast, useToast, Spinner,
 } from '../components/ui.jsx';
 import StatCard from '../components/StatCard.jsx';
-import { formatMoney, formatDateTime, dayjs } from '../utils/format.js';
+import { formatMoney, formatDateTime, dayjs, avatarColor, initials } from '../utils/format.js';
 
 const CONFIRM = { headers: { 'X-Confirm-Action': 'true' } };
 
@@ -40,14 +40,10 @@ export default function Invoices() {
   const [modal, setModal] = useState(false);
   const [detail, setDetail] = useState(null);
   const [confirm, setConfirm] = useState(null);
-  const [form, setForm] = useState({
-    barberId: '',
-    customerName: '',
-    customerPhone: '',
-    paymentMethod: 'CASH',
-    discount: 0,
-    items: [],
-  });
+  const [barberId, setBarberId] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('CASH');
+  // serviceId -> quantity
+  const [picked, setPicked] = useState({});
 
   const invoices = data?.items ?? [];
   const barbers = (barbersData?.barbers ?? []).filter((b) => b.isActive);
@@ -55,65 +51,62 @@ export default function Invoices() {
   const canSeeCommission = can(P.REPORT_COMMISSION);
 
   const money = (v) => formatMoney(v, lang);
+  const barberName = (b) => (lang === 'ar' ? b?.fullNameAr || b?.fullName : b?.fullName) ?? '—';
 
-  const subtotal = useMemo(
-    () => form.items.reduce((s, i) => s + Number(i.unitPrice) * Number(i.quantity), 0),
-    [form.items],
+  const total = useMemo(
+    () =>
+      Object.entries(picked).reduce((sum, [id, qty]) => {
+        const service = services.find((s) => s.id === id);
+        return sum + (service ? service.price * qty : 0);
+      }, 0),
+    [picked, services],
   );
-  const total = Math.max(0, subtotal - Number(form.discount || 0));
 
-  const addService = (serviceId) => {
-    const service = services.find((s) => s.id === serviceId);
-    if (!service) return;
-    setForm((f) => ({
-      ...f,
-      items: [
-        ...f.items,
-        {
-          serviceId: service.id,
-          name: service.name,
-          nameAr: service.nameAr,
-          unitPrice: service.price,
-          quantity: 1,
-          // Defaults to the invoice's barber; can be pointed at another one
-          // when two people worked on the same customer.
-          barberId: '',
-        },
-      ],
-    }));
+  const toggleService = (id) =>
+    setPicked((p) => {
+      if (p[id]) {
+        const { [id]: _dropped, ...rest } = p;
+        return rest;
+      }
+      return { ...p, [id]: 1 };
+    });
+
+  const bumpQty = (id, delta) =>
+    setPicked((p) => {
+      const next = (p[id] ?? 0) + delta;
+      if (next < 1) {
+        const { [id]: _dropped, ...rest } = p;
+        return rest;
+      }
+      return { ...p, [id]: next };
+    });
+
+  const resetForm = () => {
+    setBarberId('');
+    setPicked({});
+    setPaymentMethod('CASH');
   };
 
   const submit = async (e) => {
-    e.preventDefault();
-    if (!form.barberId) {
+    e?.preventDefault();
+    if (!barberId) {
       showToast(t('invoices.pickBarberFirst'), 'error');
       return;
     }
-    if (!form.items.length) {
+    if (!Object.keys(picked).length) {
       showToast(t('invoices.pickServices'), 'error');
       return;
     }
     try {
       await post('/invoices', {
         branchId: activeBranchId !== 'all' ? activeBranchId : branches[0]?.id,
-        barberId: form.barberId,
-        customerName: form.customerName || undefined,
-        customerPhone: form.customerPhone || undefined,
-        paymentMethod: form.paymentMethod,
-        discount: Number(form.discount) || 0,
-        items: form.items.map((i) => ({
-          serviceId: i.serviceId,
-          quantity: Number(i.quantity),
-          unitPrice: Number(i.unitPrice),
-          barberId: i.barberId || undefined,
-        })),
+        barberId,
+        paymentMethod,
+        items: Object.entries(picked).map(([serviceId, quantity]) => ({ serviceId, quantity })),
       });
       showToast(t('invoices.createdOk'));
       setModal(false);
-      setForm({
-        barberId: '', customerName: '', customerPhone: '',
-        paymentMethod: 'CASH', discount: 0, items: [],
-      });
+      resetForm();
       reload();
     } catch (err) {
       showToast(err.friendlyMessage ?? t('common.error'), 'error');
@@ -130,8 +123,6 @@ export default function Invoices() {
       showToast(err.friendlyMessage ?? t('common.error'), 'error');
     }
   };
-
-  const barberName = (b) => (lang === 'ar' ? b?.fullNameAr || b?.fullName : b?.fullName) ?? '—';
 
   return (
     <>
@@ -179,53 +170,36 @@ export default function Invoices() {
                 <tr>
                   <th>{t('invoices.invoiceNumber')}</th>
                   <th>{t('invoices.barber')}</th>
-                  <th className="hidden lg:table-cell">{t('invoices.customer')}</th>
-                  <th className="text-end">{t('invoices.total')}</th>
-                  {canSeeCommission && (
-                    <th className="hidden sm:table-cell text-end">{t('invoices.commission')}</th>
-                  )}
+                  <th>{t('invoices.total')}</th>
+                  {canSeeCommission && <th className="hidden sm:table-cell">{t('invoices.commission')}</th>}
+                  <th className="hidden md:table-cell">{t('invoices.paymentMethod')}</th>
                   <th className="hidden xl:table-cell">{t('common.date')}</th>
-                  <th className="text-center">{t('common.status')}</th>
-                  <th className="text-center">{t('common.actions')}</th>
+                  <th>{t('common.status')}</th>
+                  <th>{t('common.actions')}</th>
                 </tr>
               </thead>
               <tbody>
                 {invoices.map((invoice) => (
                   <tr key={invoice.id}>
-                    <td>
-                      <p className="font-bold text-sm" dir="ltr">{invoice.invoiceNumber}</p>
-                      <p className="text-[10px] text-ink-500">
-                        {t(`invoices.${invoice.paymentMethod}`)}
-                      </p>
-                    </td>
-                    <td>
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ background: invoice.barber?.color ?? '#C9A227' }}
-                        />
-                        <span className="text-sm truncate max-w-[130px]">
-                          {barberName(invoice.barber)}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="hidden lg:table-cell text-sm">
-                      {invoice.customerName ?? '—'}
-                    </td>
-                    <td className="text-end font-bold tabular-nums">{money(invoice.total)}</td>
+                    <td className="font-bold text-sm" dir="ltr">{invoice.invoiceNumber}</td>
+                    <td className="text-sm">{barberName(invoice.barber)}</td>
+                    <td className="font-bold tabular-nums">{money(invoice.total)}</td>
                     {canSeeCommission && (
-                      <td className="hidden sm:table-cell text-end tabular-nums text-gold-600 dark:text-gold-400">
+                      <td className="hidden sm:table-cell tabular-nums text-gold-600 dark:text-gold-400">
                         {money(invoice.commissionTotal)}
                       </td>
                     )}
+                    <td className="hidden md:table-cell text-sm">
+                      {t(`invoices.${invoice.paymentMethod}`)}
+                    </td>
                     <td className="hidden xl:table-cell text-xs text-ink-500">
                       {formatDateTime(invoice.paidAt, lang)}
                     </td>
-                    <td className="text-center">
+                    <td>
                       <Badge status={invoice.status}>{t(`invoices.status${invoice.status}`)}</Badge>
                     </td>
                     <td>
-                      <div className="flex justify-center gap-0.5">
+                      <div className="flex gap-0.5">
                         <button className="btn-ghost !p-2 rounded-lg" onClick={() => setDetail(invoice)}>
                           <Eye size={15} />
                         </button>
@@ -255,12 +229,21 @@ export default function Invoices() {
       {/* ================= new invoice ================= */}
       <Modal
         open={modal}
-        onClose={() => setModal(false)}
+        onClose={() => {
+          setModal(false);
+          resetForm();
+        }}
         title={t('invoices.newInvoice')}
         size="lg"
         footer={
           <>
-            <button className="btn-secondary" onClick={() => setModal(false)}>
+            <button
+              className="btn-secondary"
+              onClick={() => {
+                setModal(false);
+                resetForm();
+              }}
+            >
               {t('common.cancel')}
             </button>
             <button className="btn-primary" onClick={submit} disabled={saving}>
@@ -271,17 +254,17 @@ export default function Invoices() {
         }
       >
         <form onSubmit={submit} className="space-y-5">
-          {/* ---- who did the cut: the whole point of the screen ---- */}
+          {/* ---- who did the cut ---- */}
           <div>
             <label className="label">{t('invoices.whoCut')} *</label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {barbers.map((barber) => {
-                const selected = form.barberId === barber.id;
+                const selected = barberId === barber.id;
                 return (
                   <button
                     key={barber.id}
                     type="button"
-                    onClick={() => setForm((f) => ({ ...f, barberId: barber.id }))}
+                    onClick={() => setBarberId(barber.id)}
                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg border text-start transition-colors ${
                       selected
                         ? 'border-gold-500 bg-gold-50 dark:bg-gold-500/10'
@@ -289,176 +272,114 @@ export default function Invoices() {
                     }`}
                   >
                     <span
-                      className="w-8 h-8 rounded-full grid place-items-center text-[10px] font-bold text-white shrink-0"
-                      style={{ background: barber.color ?? '#C9A227' }}
+                      className={`w-8 h-8 rounded-full grid place-items-center text-[10px] font-bold
+                                  text-white shrink-0 ${avatarColor(barber.fullName)}`}
                     >
-                      {barber.fullName.slice(0, 2).toUpperCase()}
+                      {initials(barber.fullName)}
                     </span>
                     <span className="text-sm font-medium truncate">{barberName(barber)}</span>
+                    {selected && <Check size={15} className="ms-auto shrink-0 text-gold-600" />}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* ---- services ---- */}
+          {/* ---- tick the services that were done ---- */}
           <div>
             <label className="label">{t('invoices.items')} *</label>
-            <select
-              className="input mb-2"
-              value=""
-              onChange={(e) => e.target.value && addService(e.target.value)}
-            >
-              <option value="">+ {t('invoices.addItem')}</option>
-              {services.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {pick(s)} — {money(s.price)}
-                </option>
-              ))}
-            </select>
-
-            {form.items.length > 0 && (
-              <div className="space-y-2">
-                {form.items.map((item, index) => (
+            <div className="grid sm:grid-cols-2 gap-2 max-h-[320px] overflow-y-auto p-1">
+              {services.map((service) => {
+                const qty = picked[service.id] ?? 0;
+                const selected = qty > 0;
+                return (
                   <div
-                    key={index}
-                    className="rounded-lg bg-ink-50 dark:bg-ink-800/50 p-2.5 space-y-2"
+                    key={service.id}
+                    className={`rounded-lg border transition-colors ${
+                      selected
+                        ? 'border-gold-500 bg-gold-50 dark:bg-gold-500/10'
+                        : 'border-ink-200 dark:border-ink-700'
+                    }`}
                   >
-                    <div className="flex items-center gap-2">
-                      <span className="flex-1 text-sm font-medium truncate">{pick(item)}</span>
-                      <input
-                        className="input !w-16 !py-1.5 text-center text-sm"
-                        type="number"
-                        min={1}
-                        value={item.quantity}
-                        onChange={(e) =>
-                          setForm((f) => ({
-                            ...f,
-                            items: f.items.map((it, i) =>
-                              i === index ? { ...it, quantity: e.target.value } : it,
-                            ),
-                          }))
-                        }
-                      />
-                      <input
-                        className="input !w-24 !py-1.5 text-center text-sm"
-                        type="number"
-                        min={0}
-                        step="0.5"
-                        value={item.unitPrice}
-                        onChange={(e) =>
-                          setForm((f) => ({
-                            ...f,
-                            items: f.items.map((it, i) =>
-                              i === index ? { ...it, unitPrice: e.target.value } : it,
-                            ),
-                          }))
-                        }
-                      />
-                      <button
-                        type="button"
-                        className="btn-ghost !p-1.5 rounded-lg text-red-500"
-                        onClick={() =>
-                          setForm((f) => ({ ...f, items: f.items.filter((_, i) => i !== index) }))
-                        }
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-
-                    {/* Optional per-line barber, for a split ticket. */}
-                    <select
-                      className="input !py-1.5 text-xs"
-                      value={item.barberId}
-                      onChange={(e) =>
-                        setForm((f) => ({
-                          ...f,
-                          items: f.items.map((it, i) =>
-                            i === index ? { ...it, barberId: e.target.value } : it,
-                          ),
-                        }))
-                      }
+                    <button
+                      type="button"
+                      onClick={() => toggleService(service.id)}
+                      className="w-full flex items-center gap-2.5 px-3 py-2.5 text-start"
                     >
-                      <option value="">{t('invoices.splitHint')}</option>
-                      {barbers.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {barberName(b)}
-                        </option>
-                      ))}
-                    </select>
+                      <span
+                        className={`w-5 h-5 rounded border grid place-items-center shrink-0 transition-colors ${
+                          selected
+                            ? 'bg-gold-500 border-gold-500 text-ink-950'
+                            : 'border-ink-300 dark:border-ink-600'
+                        }`}
+                      >
+                        {selected && <Check size={13} strokeWidth={3} />}
+                      </span>
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-sm font-medium truncate">{pick(service)}</span>
+                      </span>
+                      <span className="text-sm font-bold tabular-nums shrink-0">
+                        {money(service.price)}
+                      </span>
+                    </button>
+
+                    {/* Quantity only appears once the service is actually picked. */}
+                    {selected && (
+                      <div className="flex items-center justify-between gap-2 px-3 pb-2.5 -mt-1">
+                        <span className="text-[11px] text-ink-500">{t('invoices.quantity')}</span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            className="w-7 h-7 rounded-lg bg-white dark:bg-ink-800 border border-ink-200
+                                       dark:border-ink-700 grid place-items-center"
+                            onClick={() => bumpQty(service.id, -1)}
+                          >
+                            <Minus size={13} />
+                          </button>
+                          <span className="w-6 text-center text-sm font-bold tabular-nums">{qty}</span>
+                          <button
+                            type="button"
+                            className="w-7 h-7 rounded-lg bg-white dark:bg-ink-800 border border-ink-200
+                                       dark:border-ink-700 grid place-items-center"
+                            onClick={() => bumpQty(service.id, 1)}
+                          >
+                            <Plus size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* ---- customer + payment ---- */}
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label className="label">
-                {t('invoices.customerName')}{' '}
-                <span className="normal-case font-normal">({t('common.optional')})</span>
-              </label>
-              <input
-                className="input"
-                value={form.customerName}
-                onChange={(e) => setForm((f) => ({ ...f, customerName: e.target.value }))}
-              />
-            </div>
-            <div>
-              <label className="label">
-                {t('invoices.customerPhone')}{' '}
-                <span className="normal-case font-normal">({t('common.optional')})</span>
-              </label>
-              <input
-                className="input"
-                dir="ltr"
-                value={form.customerPhone}
-                onChange={(e) => setForm((f) => ({ ...f, customerPhone: e.target.value }))}
-              />
-            </div>
-            <div>
-              <label className="label">{t('invoices.discount')}</label>
-              <input
-                className="input"
-                type="number"
-                min={0}
-                step="0.5"
-                value={form.discount}
-                onChange={(e) => setForm((f) => ({ ...f, discount: e.target.value }))}
-              />
-            </div>
-            <div>
-              <label className="label">{t('invoices.paymentMethod')}</label>
-              <select
-                className="input"
-                value={form.paymentMethod}
-                onChange={(e) => setForm((f) => ({ ...f, paymentMethod: e.target.value }))}
-              >
-                {['CASH', 'CARD', 'TRANSFER', 'WALLET'].map((m) => (
-                  <option key={m} value={m}>
-                    {t(`invoices.${m}`)}
-                  </option>
-                ))}
-              </select>
+                );
+              })}
             </div>
           </div>
 
-          <div className="rounded-lg bg-ink-50 dark:bg-ink-800/50 p-3 space-y-1.5 text-sm">
-            <div className="flex justify-between">
-              <span className="text-ink-500">{t('invoices.subtotal')}</span>
-              <span className="tabular-nums">{money(subtotal)}</span>
+          {/* ---- payment ---- */}
+          <div>
+            <label className="label">{t('invoices.paymentMethod')}</label>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {['CASH', 'CARD', 'TRANSFER', 'WALLET'].map((method) => (
+                <button
+                  key={method}
+                  type="button"
+                  onClick={() => setPaymentMethod(method)}
+                  className={`px-3 py-2.5 rounded-lg border text-sm font-semibold transition-colors ${
+                    paymentMethod === method
+                      ? 'border-gold-500 bg-gold-50 dark:bg-gold-500/10 text-gold-700 dark:text-gold-400'
+                      : 'border-ink-200 dark:border-ink-700 hover:border-ink-300'
+                  }`}
+                >
+                  {t(`invoices.${method}`)}
+                </button>
+              ))}
             </div>
-            {Number(form.discount) > 0 && (
-              <div className="flex justify-between">
-                <span className="text-ink-500">{t('invoices.discount')}</span>
-                <span className="tabular-nums">− {money(form.discount)}</span>
-              </div>
-            )}
-            <div className="flex justify-between font-bold text-lg pt-1.5 border-t border-ink-200 dark:border-ink-700">
-              <span>{t('invoices.total')}</span>
-              <span className="tabular-nums text-gold-600 dark:text-gold-400">{money(total)}</span>
-            </div>
+          </div>
+
+          <div className="rounded-lg bg-ink-50 dark:bg-ink-800/50 p-3 flex justify-between items-center">
+            <span className="font-bold">{t('invoices.total')}</span>
+            <span className="text-xl font-extrabold tabular-nums text-gold-600 dark:text-gold-400">
+              {money(total)}
+            </span>
           </div>
         </form>
       </Modal>
@@ -480,11 +401,9 @@ export default function Invoices() {
               <div>
                 <p className="text-xs text-ink-500">{t('invoices.barber')}</p>
                 <p className="font-semibold">{barberName(detail.barber)}</p>
-                {detail.customerName && (
-                  <p className="text-xs text-ink-500 mt-1">
-                    {t('invoices.customer')}: {detail.customerName}
-                  </p>
-                )}
+                <p className="text-xs text-ink-500 mt-1">
+                  {t('invoices.paymentMethod')}: {t(`invoices.${detail.paymentMethod}`)}
+                </p>
               </div>
               <Badge status={detail.status}>{t(`invoices.status${detail.status}`)}</Badge>
             </div>
@@ -494,9 +413,9 @@ export default function Invoices() {
                 <thead>
                   <tr>
                     <th>{t('services.title')}</th>
-                    <th className="text-center">{t('invoices.quantity')}</th>
-                    <th className="text-end">{t('invoices.total')}</th>
-                    {canSeeCommission && <th className="text-end">{t('invoices.commission')}</th>}
+                    <th>{t('invoices.quantity')}</th>
+                    <th>{t('invoices.total')}</th>
+                    {canSeeCommission && <th>{t('invoices.commission')}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -504,16 +423,11 @@ export default function Invoices() {
                     <tr key={item.id}>
                       <td className="text-sm">
                         {lang === 'ar' ? item.nameAr || item.name : item.name}
-                        {item.barber && item.barber.id !== detail.barber?.id && (
-                          <span className="block text-[10px] text-ink-400">
-                            {barberName(item.barber)}
-                          </span>
-                        )}
                       </td>
-                      <td className="text-center tabular-nums">{item.quantity}</td>
-                      <td className="text-end tabular-nums">{money(item.lineTotal)}</td>
+                      <td className="tabular-nums">{item.quantity}</td>
+                      <td className="tabular-nums">{money(item.lineTotal)}</td>
                       {canSeeCommission && (
-                        <td className="text-end tabular-nums text-gold-600 dark:text-gold-400">
+                        <td className="tabular-nums text-gold-600 dark:text-gold-400">
                           {money(item.commissionAmount)}
                           <span className="text-[10px] text-ink-400 ms-1">
                             ({item.commissionPercent}%)
@@ -527,17 +441,7 @@ export default function Invoices() {
             </div>
 
             <div className="rounded-lg bg-ink-50 dark:bg-ink-800/50 p-3 space-y-1.5 text-sm">
-              <div className="flex justify-between">
-                <span className="text-ink-500">{t('invoices.subtotal')}</span>
-                <span className="tabular-nums">{money(detail.subtotal)}</span>
-              </div>
-              {detail.discount > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-ink-500">{t('invoices.discount')}</span>
-                  <span className="tabular-nums">− {money(detail.discount)}</span>
-                </div>
-              )}
-              <div className="flex justify-between font-bold text-base pt-1.5 border-t border-ink-200 dark:border-ink-700">
+              <div className="flex justify-between font-bold text-base">
                 <span>{t('invoices.total')}</span>
                 <span className="tabular-nums">{money(detail.total)}</span>
               </div>

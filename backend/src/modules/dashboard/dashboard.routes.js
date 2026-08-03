@@ -53,7 +53,7 @@ router.get(
           where: { paidAt: { gte: todayStart, lte: todayEnd } },
           take: 10,
           orderBy: { paidAt: 'desc' },
-          include: { barber: { select: { id: true, fullName: true, fullNameAr: true, color: true } } },
+          include: { barber: { select: { id: true, fullName: true, fullNameAr: true } } },
         }),
         prisma.barber.count({ where: { isActive: true } }),
       ]);
@@ -72,7 +72,6 @@ router.get(
           invoiceNumber: i.invoiceNumber,
           total: num(i.total),
           paidAt: i.paidAt,
-          customerName: i.customerName,
           barber: i.barber,
         })),
       });

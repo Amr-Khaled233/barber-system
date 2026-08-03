@@ -110,9 +110,16 @@
     @apply w-full text-sm border-collapse
            border border-ink-200 dark:border-ink-800;
   }
+  /* Every cell starts from the same edge — the right in Arabic, the left in
+     English — so columns line up instead of drifting between start/center/end.
+     Numeric cells keep `tabular-nums` so digits still align vertically. */
+  .table th,
+  .table td {
+    @apply text-start;
+  }
   .table thead th {
     @apply bg-ink-100 dark:bg-ink-800/70 px-4 py-3
-           text-start text-xs font-bold uppercase tracking-wider
+           text-xs font-bold uppercase tracking-wider
            text-ink-600 dark:text-ink-300 whitespace-nowrap
            border border-ink-200 dark:border-ink-700;
   }

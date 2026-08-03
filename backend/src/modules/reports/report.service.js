@@ -12,7 +12,7 @@ export async function revenueSummary({ branchIds, start, end }) {
   const [agg, invoiceCount, expenses] = await Promise.all([
     rawPrisma.invoice.aggregate({
       where,
-      _sum: { total: true, commissionTotal: true, shopTotal: true, discount: true },
+      _sum: { total: true, commissionTotal: true, shopTotal: true },
       _avg: { total: true },
     }),
     rawPrisma.invoice.count({ where }),
@@ -30,7 +30,6 @@ export async function revenueSummary({ branchIds, start, end }) {
     revenue,
     commission,
     shopShare: num(agg._sum.shopTotal),
-    discount: num(agg._sum.discount),
     expenses: expenseTotal,
     netProfit: round2(revenue - commission - expenseTotal),
     invoiceCount,
@@ -104,7 +103,6 @@ export async function barberCommissions({ branchIds, start, end }) {
         id: true,
         fullName: true,
         fullNameAr: true,
-        color: true,
         isActive: true,
         commissionPercent: true,
         branch: { select: { id: true, name: true, nameAr: true, currency: true } },
@@ -125,7 +123,6 @@ export async function barberCommissions({ branchIds, start, end }) {
       barberId: barber.id,
       fullName: barber.fullName,
       fullNameAr: barber.fullNameAr,
-      color: barber.color,
       isActive: barber.isActive,
       branch: barber.branch,
       // Current rate, shown for reference alongside what was actually paid.

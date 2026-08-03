@@ -2,32 +2,25 @@ import { rawPrisma } from '../db/prisma.js';
 import { num, round2 } from '../utils/helpers.js';
 
 /**
- * Build priced invoice lines, freezing each barber's commission rate onto the
+ * Build priced invoice lines, freezing the barber's commission rate onto each
  * line at the moment of sale. A later rate change can therefore never rewrite
  * what someone already earned.
  */
-export async function buildInvoiceLines({ branchId, defaultBarberId, items }) {
+export async function buildInvoiceLines({ branchId, barberId, items }) {
+  const barber = await rawPrisma.barber.findFirst({
+    where: { id: barberId, branchId },
+    select: { id: true, commissionPercent: true, isActive: true },
+  });
+  if (!barber) {
+    throw Object.assign(new Error('Barber does not belong to this branch'), { status: 400 });
+  }
+
+  const percent = num(barber.commissionPercent);
   const lines = [];
   let subtotal = 0;
   let commissionTotal = 0;
 
-  // One lookup for every barber referenced by the invoice.
-  const barberIds = [...new Set(items.map((i) => i.barberId || defaultBarberId))];
-  const barbers = await rawPrisma.barber.findMany({
-    where: { id: { in: barberIds }, branchId },
-    select: { id: true, commissionPercent: true, isActive: true },
-  });
-  const barberById = new Map(barbers.map((b) => [b.id, b]));
-
-  for (const id of barberIds) {
-    if (!barberById.has(id)) {
-      throw Object.assign(new Error('Barber does not belong to this branch'), { status: 400 });
-    }
-  }
-
   for (const item of items) {
-    const barberId = item.barberId || defaultBarberId;
-    const barber = barberById.get(barberId);
     const quantity = Number(item.quantity ?? 1);
 
     let name = item.name;
@@ -52,7 +45,6 @@ export async function buildInvoiceLines({ branchId, defaultBarberId, items }) {
     }
 
     const lineTotal = round2(unitPrice * quantity);
-    const percent = num(barber.commissionPercent);
     const commissionAmount = round2((lineTotal * percent) / 100);
 
     subtotal = round2(subtotal + lineTotal);
@@ -76,7 +68,8 @@ export async function buildInvoiceLines({ branchId, defaultBarberId, items }) {
 
 /**
  * Change a barber's rate. The previous entry is closed rather than replaced,
- * so `barber_rate_history` doubles as the audit trail.
+ * so `barber_rate_history` stays a complete record of what was paid when —
+ * which is what makes the frozen line snapshots explainable after the fact.
  */
 export async function changeBarberRate({ barberId, percent, changedByName, note }) {
   const now = new Date();
@@ -87,6 +80,7 @@ export async function changeBarberRate({ barberId, percent, changedByName, note 
   });
 
   const previousPercent = current ? num(current.percent) : null;
+  if (previousPercent === percent) return { previousPercent, newPercent: percent, changed: false };
 
   await rawPrisma.$transaction(async (tx) => {
     if (current) {
@@ -98,11 +92,8 @@ export async function changeBarberRate({ barberId, percent, changedByName, note 
     await tx.barberRateHistory.create({
       data: { barberId, percent, effectiveFrom: now, changedByName, note },
     });
-    await tx.barber.update({
-      where: { id: barberId },
-      data: { commissionPercent: percent },
-    });
+    await tx.barber.update({ where: { id: barberId }, data: { commissionPercent: percent } });
   });
 
-  return { previousPercent, newPercent: percent };
+  return { previousPercent, newPercent: percent, changed: true };
 }

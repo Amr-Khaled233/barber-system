@@ -11,7 +11,7 @@ import StatCard from '../components/StatCard.jsx';
 import { formatMoney, formatDate, dayjs } from '../utils/format.js';
 
 const CATEGORIES = ['GENERAL', 'RENT', 'UTILITIES', 'SUPPLIES', 'SALARY', 'MAINTENANCE', 'MARKETING'];
-const EMPTY = { title: '', category: 'GENERAL', amount: '', note: '', spentAt: dayjs().format('YYYY-MM-DD') };
+const EMPTY = { title: '', titleAr: '', category: 'GENERAL', amount: '', note: '', spentAt: dayjs().format('YYYY-MM-DD') };
 
 export default function Expenses() {
   const { t, lang } = useI18n();
@@ -98,26 +98,26 @@ export default function Expenses() {
                   <th>{t('common.name')}</th>
                   <th className="hidden sm:table-cell">{t('expenses.category')}</th>
                   <th className="hidden md:table-cell">{t('expenses.spentAt')}</th>
-                  <th className="text-end">{t('expenses.amount')}</th>
-                  <th className="text-end">{t('common.actions')}</th>
+                  <th>{t('expenses.amount')}</th>
+                  <th>{t('common.actions')}</th>
                 </tr>
               </thead>
               <tbody>
                 {expenses.map((expense) => (
                   <tr key={expense.id}>
                     <td>
-                      <p className="font-semibold text-sm">{expense.title}</p>
+                      <p className="font-semibold text-sm">{lang === 'ar' ? expense.titleAr || expense.title : expense.title}</p>
                       {expense.note && <p className="text-[11px] text-ink-500 truncate">{expense.note}</p>}
                     </td>
                     <td className="hidden sm:table-cell">
                       <span className="badge bg-ink-100 dark:bg-ink-800 text-ink-600 dark:text-ink-300">
-                        {expense.category}
+                        {t(`expenses.categories.${expense.category}`)}
                       </span>
                     </td>
                     <td className="hidden md:table-cell text-xs text-ink-500">
                       {formatDate(expense.spentAt, lang)}
                     </td>
-                    <td className="text-end font-bold tabular-nums text-rose-600 dark:text-rose-400">
+                    <td className="font-bold tabular-nums text-rose-600 dark:text-rose-400">
                       {formatMoney(expense.amount, lang)}
                     </td>
                     <td>
@@ -157,9 +157,15 @@ export default function Expenses() {
         }
       >
         <form onSubmit={save} className="space-y-4">
-          <div>
-            <label className="label">{t('common.name')} *</label>
-            <input className="input" required minLength={2} value={form.title} onChange={update('title')} />
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label className="label">{t('common.name')} *</label>
+              <input className="input" required minLength={2} value={form.title} onChange={update('title')} />
+            </div>
+            <div>
+              <label className="label">{t('common.nameAr')}</label>
+              <input className="input" dir="rtl" value={form.titleAr} onChange={update('titleAr')} />
+            </div>
           </div>
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
@@ -169,7 +175,9 @@ export default function Expenses() {
             <div>
               <label className="label">{t('expenses.category')}</label>
               <select className="input" value={form.category} onChange={update('category')}>
-                {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>{t(`expenses.categories.${c}`)}</option>
+                ))}
               </select>
             </div>
           </div>

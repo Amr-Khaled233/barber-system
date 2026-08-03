@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Building2, Scissors, Users, Receipt, Percent,
-  BarChart3, Wallet, ScrollText, LogOut, Menu, X, Sun, Moon, Languages,
+  BarChart3, Wallet, LogOut, Menu, X, Sun, Moon, Languages,
   ChevronDown, Check, Tag,
 } from 'lucide-react';
 
@@ -15,14 +15,13 @@ import { P } from '../constants/permissions.js';
 const NAV_ITEMS = [
   { to: '/', key: 'dashboard', icon: LayoutDashboard, exact: true },
   { to: '/invoices', key: 'invoices', icon: Receipt, permission: P.INVOICE_VIEW },
-  { to: '/barbers', key: 'barbers', icon: Scissors, permission: P.BARBER_VIEW },
+  { to: '/barbers', key: 'barbers', icon: Scissors, permission: P.BARBER_MANAGE },
   { to: '/commissions', key: 'commissions', icon: Percent, permission: P.REPORT_COMMISSION },
   { to: '/services', key: 'services', icon: Tag, permission: P.SERVICE_VIEW },
   { to: '/branches', key: 'branches', icon: Building2, permission: P.BRANCH_MANAGE },
   { to: '/cashiers', key: 'cashiers', icon: Users, permission: P.USER_VIEW },
   { to: '/reports', key: 'reports', icon: BarChart3, permission: P.REPORT_VIEW },
   { to: '/expenses', key: 'expenses', icon: Wallet, permission: P.EXPENSE_MANAGE },
-  { to: '/audit', key: 'audit', icon: ScrollText, permission: P.AUDIT_VIEW },
 ];
 
 // ------------------------------------------------------------ BranchSwitcher

@@ -26,5 +26,4 @@ export const P = {
   REPORT_COMMISSION: 'report.commission',
   REPORT_EXPORT: 'report.export',
 
-  AUDIT_VIEW: 'audit.view',
 };

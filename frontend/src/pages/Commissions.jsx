@@ -7,12 +7,11 @@ import { useFetch } from '../hooks/useApi.js';
 import { downloadFile } from '../api/client.js';
 import { P } from '../constants/permissions.js';
 import {
-  Card, PageHeader, SectionHeader, Badge, EmptyState, LoadingBlock,
+  Card, PageHeader, EmptyState, LoadingBlock,
   ErrorBlock, DateRangeFilter, Toast, useToast, Spinner,
 } from '../components/ui.jsx';
 import StatCard from '../components/StatCard.jsx';
-import { ComparisonBarChart } from '../components/charts.jsx';
-import { formatMoney, formatNumber } from '../utils/format.js';
+import { formatMoney, formatNumber, avatarColor, initials } from '../utils/format.js';
 
 /**
  * The commission sheet — the answer to "what do I owe each barber this month".
@@ -92,26 +91,6 @@ export default function Commissions() {
             </Card>
           ) : (
             <>
-              {rows.some((r) => r.revenue > 0) && (
-                <Card className="mb-4">
-                  <SectionHeader title={t('dashboard.topBarbers')} />
-                  <ComparisonBarChart
-                    data={rows
-                      .filter((r) => r.revenue > 0)
-                      .map((r) => ({
-                        ...r,
-                        name: lang === 'ar' ? r.fullNameAr || r.fullName : r.fullName,
-                      }))}
-                    series={[
-                      { key: 'revenue', label: t('commissions.revenue') },
-                      { key: 'earnings', label: t('commissions.earnings') },
-                    ]}
-                    height={320}
-                    formatter={money}
-                  />
-                </Card>
-              )}
-
               <Card className="!p-0 overflow-hidden">
                 <div className="table-wrap">
                   <table className="table">
@@ -119,12 +98,11 @@ export default function Commissions() {
                       <tr>
                         <th>{t('commissions.barber')}</th>
                         <th className="hidden lg:table-cell">{t('common.branch')}</th>
-                        <th className="text-center">{t('commissions.jobs')}</th>
-                        <th className="text-end">{t('commissions.revenue')}</th>
-                        <th className="text-center">{t('commissions.rate')}</th>
-                        <th className="text-end">{t('commissions.earnings')}</th>
-                        <th className="hidden md:table-cell text-end">{t('commissions.shopShare')}</th>
-                        <th className="hidden xl:table-cell text-end">{t('commissions.avgTicket')}</th>
+                        <th>{t('commissions.jobs')}</th>
+                        <th>{t('commissions.revenue')}</th>
+                        <th>{t('commissions.rate')}</th>
+                        <th>{t('commissions.earnings')}</th>
+                        <th className="hidden md:table-cell">{t('commissions.shopShare')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -133,10 +111,9 @@ export default function Commissions() {
                           <td>
                             <div className="flex items-center gap-3">
                               <span
-                                className="w-8 h-8 rounded-full grid place-items-center text-[10px] font-bold text-white shrink-0"
-                                style={{ background: row.color ?? '#C9A227' }}
+                                className={`w-8 h-8 rounded-full grid place-items-center text-[10px] font-bold text-white shrink-0 ${avatarColor(row.fullName)}`}
                               >
-                                {row.fullName.slice(0, 2).toUpperCase()}
+                                {initials(row.fullName)}
                               </span>
                               <div className="min-w-0">
                                 <p className="font-semibold truncate">
@@ -151,11 +128,11 @@ export default function Commissions() {
                           <td className="hidden lg:table-cell text-sm text-ink-500">
                             {pick(row.branch)}
                           </td>
-                          <td className="text-center tabular-nums font-semibold">
+                          <td className="tabular-nums font-semibold">
                             {formatNumber(row.jobs, lang)}
                           </td>
-                          <td className="text-end tabular-nums font-semibold">{money(row.revenue)}</td>
-                          <td className="text-center">
+                          <td className="tabular-nums font-semibold">{money(row.revenue)}</td>
+                          <td>
                             <span className="tabular-nums font-bold text-gold-600 dark:text-gold-400">
                               {row.commissionPercent}%
                             </span>
@@ -171,14 +148,11 @@ export default function Commissions() {
                                 </span>
                               )}
                           </td>
-                          <td className="text-end tabular-nums font-extrabold text-violet-600 dark:text-violet-400">
+                          <td className="tabular-nums font-extrabold text-violet-600 dark:text-violet-400">
                             {money(row.earnings)}
                           </td>
-                          <td className="hidden md:table-cell text-end tabular-nums text-emerald-600 dark:text-emerald-400">
+                          <td className="hidden md:table-cell tabular-nums text-emerald-600 dark:text-emerald-400">
                             {money(row.shopShare)}
-                          </td>
-                          <td className="hidden xl:table-cell text-end tabular-nums text-ink-500">
-                            {money(row.averageTicket)}
                           </td>
                         </tr>
                       ))}
@@ -189,16 +163,15 @@ export default function Commissions() {
                         <tr>
                           <td className="hidden lg:table-cell" />
                           <td>{t('common.total')}</td>
-                          <td className="text-center tabular-nums">{formatNumber(totals.jobs, lang)}</td>
-                          <td className="text-end tabular-nums">{money(totals.revenue)}</td>
+                          <td className="tabular-nums">{formatNumber(totals.jobs, lang)}</td>
+                          <td className="tabular-nums">{money(totals.revenue)}</td>
                           <td />
                           <td className="text-end tabular-nums text-violet-600 dark:text-violet-400">
                             {money(totals.earnings)}
                           </td>
-                          <td className="hidden md:table-cell text-end tabular-nums text-emerald-600 dark:text-emerald-400">
+                          <td className="hidden md:table-cell tabular-nums text-emerald-600 dark:text-emerald-400">
                             {money(totals.shopShare)}
                           </td>
-                          <td className="hidden xl:table-cell" />
                         </tr>
                       </tfoot>
                     )}

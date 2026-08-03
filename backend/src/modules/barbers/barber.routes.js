@@ -4,11 +4,11 @@ import { z } from 'zod';
 import { prisma, rawPrisma } from '../../db/prisma.js';
 import { requirePermission, requireConfirmation } from '../../middleware/authorize.js';
 import { validate } from '../../middleware/validate.js';
-import { asyncHandler, notFound, forbidden, badRequest } from '../../utils/errors.js';
+import { asyncHandler, notFound, forbidden } from '../../utils/errors.js';
 import { P } from '../../auth/permissions.js';
 import { recordAudit } from '../../services/audit.service.js';
 import { changeBarberRate } from '../../services/commission.service.js';
-import { num, round2, resolveDateRange } from '../../utils/helpers.js';
+import { num } from '../../utils/helpers.js';
 
 const router = Router();
 
@@ -16,16 +16,12 @@ const barberSchema = z.object({
   fullName: z.string().min(2).max(120),
   fullNameAr: z.string().max(120).optional(),
   phone: z.string().max(30).optional(),
-  color: z.string().max(20).optional(),
   commissionPercent: z.coerce.number().min(0).max(100).default(40),
   note: z.string().max(255).optional(),
   branchId: z.string().uuid().optional(),
 });
 
-const shape = (b) => ({
-  ...b,
-  commissionPercent: num(b.commissionPercent),
-});
+const shape = (b) => ({ ...b, commissionPercent: num(b.commissionPercent) });
 
 // ------------------------------------------------------------------- GET /
 router.get(
@@ -37,10 +33,7 @@ router.get(
     const barbers = await prisma.barber.findMany({
       where: includeInactive ? {} : { isActive: true },
       orderBy: [{ isActive: 'desc' }, { fullName: 'asc' }],
-      include: {
-        branch: { select: { id: true, name: true, nameAr: true, currency: true } },
-        _count: { select: { invoiceItems: true } },
-      },
+      include: { branch: { select: { id: true, name: true, nameAr: true, currency: true } } },
     });
 
     // A cashier only needs the roster; the rates are none of their business.
@@ -52,58 +45,6 @@ router.get(
         if (!canSeeRates) delete row.commissionPercent;
         return row;
       }),
-    });
-  }),
-);
-
-// ---------------------------------------------------------------- GET /:id
-router.get(
-  '/:id',
-  requirePermission(P.BARBER_MANAGE),
-  asyncHandler(async (req, res) => {
-    const barber = await prisma.barber.findFirst({
-      where: { id: req.params.id },
-      include: {
-        branch: { select: { id: true, name: true, nameAr: true, currency: true } },
-        rateHistory: { orderBy: { effectiveFrom: 'desc' } },
-      },
-    });
-    if (!barber) throw notFound('Barber not found in your branch');
-
-    const { start, end } = resolveDateRange({
-      from: req.query.from,
-      to: req.query.to,
-      preset: req.query.preset ?? 'month',
-    });
-
-    const items = await rawPrisma.invoiceItem.findMany({
-      where: {
-        barberId: barber.id,
-        invoice: { status: 'PAID', paidAt: { gte: start, lte: end } },
-      },
-      select: { lineTotal: true, commissionAmount: true, quantity: true },
-    });
-
-    res.json({
-      barber: {
-        ...shape(barber),
-        rateHistory: barber.rateHistory.map((r) => ({
-          id: r.id,
-          percent: num(r.percent),
-          effectiveFrom: r.effectiveFrom,
-          effectiveTo: r.effectiveTo,
-          isActive: r.effectiveTo === null,
-          note: r.note,
-          changedByName: r.changedByName,
-        })),
-      },
-      period: {
-        start,
-        end,
-        jobs: items.reduce((sum, i) => sum + i.quantity, 0),
-        revenue: round2(items.reduce((sum, i) => sum + num(i.lineTotal), 0)),
-        earnings: round2(items.reduce((sum, i) => sum + num(i.commissionAmount), 0)),
-      },
     });
   }),
 );
@@ -151,6 +92,12 @@ router.post(
 );
 
 // ------------------------------------------------------------- PATCH /:id
+/**
+ * One edit endpoint for everything about a barber: details, commission rate,
+ * and which branch they work at. The rate still goes through the history
+ * table, and moving branches is handled explicitly because the tenant
+ * extension deliberately refuses to let a normal update change `branchId`.
+ */
 router.patch(
   '/:id',
   requirePermission(P.BARBER_MANAGE),
@@ -159,59 +106,71 @@ router.patch(
     const before = await prisma.barber.findFirst({ where: { id: req.params.id } });
     if (!before) throw notFound('Barber not found in your branch');
 
-    // The rate has its own endpoint so every change is recorded in history.
-    const { commissionPercent: _rate, branchId: _branch, ...data } = req.body;
+    const { commissionPercent, branchId, ...data } = req.body;
 
-    const barber = await prisma.barber.update({ where: { id: before.id }, data });
+    // --- moving branch
+    if (branchId && branchId !== before.branchId) {
+      // The owner picks a branch in the switcher, then edits a barber and
+      // moves them elsewhere — so the target must be checked against every
+      // branch they can reach, not the one currently in scope.
+      const reachable = req.user.isOwner
+        ? Boolean(await rawPrisma.branch.findUnique({ where: { id: branchId }, select: { id: true } }))
+        : req.branchScope.branchIds.includes(branchId);
+      if (!reachable) throw forbidden('That branch is outside your scope');
+      await rawPrisma.barber.update({ where: { id: before.id }, data: { branchId } });
+      await recordAudit({
+        req,
+        action: 'barber.move_branch',
+        entityType: 'Barber',
+        entityId: before.id,
+        branchId,
+        before: { branchId: before.branchId },
+        after: { branchId },
+      });
+    }
 
-    await recordAudit({
-      req,
-      action: 'barber.update',
-      entityType: 'Barber',
-      entityId: barber.id,
-      branchId: before.branchId,
-      before: { fullName: before.fullName, isActive: before.isActive },
-      after: data,
+    // --- ordinary fields
+    if (Object.keys(data).length) {
+      await rawPrisma.barber.update({ where: { id: before.id }, data });
+    }
+
+    // --- rate, recorded in history
+    if (commissionPercent !== undefined && num(before.commissionPercent) !== commissionPercent) {
+      const { previousPercent } = await changeBarberRate({
+        barberId: before.id,
+        percent: commissionPercent,
+        changedByName: req.user.fullName,
+        note: req.body.note,
+      });
+      await recordAudit({
+        req,
+        action: 'barber.set_rate',
+        entityType: 'Barber',
+        entityId: before.id,
+        branchId: before.branchId,
+        before: { commissionPercent: previousPercent },
+        after: { commissionPercent },
+      });
+    }
+
+    if (Object.keys(data).length || branchId) {
+      await recordAudit({
+        req,
+        action: 'barber.update',
+        entityType: 'Barber',
+        entityId: before.id,
+        branchId: before.branchId,
+        before: { fullName: before.fullName, isActive: before.isActive },
+        after: data,
+      });
+    }
+
+    const updated = await rawPrisma.barber.findUnique({
+      where: { id: before.id },
+      include: { branch: { select: { id: true, name: true, nameAr: true } } },
     });
 
-    res.json({ barber: shape(barber) });
-  }),
-);
-
-// -------------------------------------------------- PUT /:id/commission
-router.put(
-  '/:id/commission',
-  requirePermission(P.BARBER_SET_RATE),
-  requireConfirmation,
-  validate(
-    z.object({
-      percent: z.coerce.number().min(0).max(100),
-      note: z.string().max(255).optional(),
-      confirm: z.any().optional(),
-    }),
-  ),
-  asyncHandler(async (req, res) => {
-    const barber = await prisma.barber.findFirst({ where: { id: req.params.id } });
-    if (!barber) throw notFound('Barber not found in your branch');
-
-    const { previousPercent, newPercent } = await changeBarberRate({
-      barberId: barber.id,
-      percent: req.body.percent,
-      changedByName: req.user.fullName,
-      note: req.body.note,
-    });
-
-    await recordAudit({
-      req,
-      action: 'barber.set_rate',
-      entityType: 'Barber',
-      entityId: barber.id,
-      branchId: barber.branchId,
-      before: { commissionPercent: previousPercent },
-      after: { commissionPercent: newPercent, note: req.body.note },
-    });
-
-    res.json({ success: true, previousPercent, newPercent });
+    res.json({ barber: shape(updated) });
   }),
 );
 

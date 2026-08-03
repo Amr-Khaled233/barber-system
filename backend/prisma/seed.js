@@ -71,19 +71,17 @@ const CATEGORIES = [
 ];
 
 const SERVICE_TEMPLATE = [
-  { name: 'Classic Haircut', nameAr: 'قص شعر كلاسيك', price: 120, durationMin: 30, category: 'Hair', color: '#C9A227' },
-  { name: 'Fade Haircut', nameAr: 'قص فيد', price: 150, durationMin: 40, category: 'Hair', color: '#D4AF37' },
-  { name: 'Kids Haircut', nameAr: 'قص أطفال', price: 80, durationMin: 25, category: 'Hair', color: '#E8C766' },
-  { name: 'Beard Trim', nameAr: 'تهذيب اللحية', price: 70, durationMin: 20, category: 'Beard', color: '#8B7355' },
-  { name: 'Royal Shave', nameAr: 'حلاقة ملكية', price: 130, durationMin: 35, category: 'Beard', color: '#A0522D' },
-  { name: 'Hair Color', nameAr: 'صبغة شعر', price: 300, durationMin: 75, category: 'Color', color: '#7C3AED' },
-  { name: 'Highlights', nameAr: 'هاي لايت', price: 450, durationMin: 90, category: 'Color', color: '#9333EA' },
-  { name: 'Face Mask', nameAr: 'ماسك للوجه', price: 100, durationMin: 25, category: 'Care', color: '#0EA5E9' },
-  { name: 'Head Massage', nameAr: 'مساج للرأس', price: 90, durationMin: 20, category: 'Care', color: '#14B8A6' },
-  { name: 'Hair Wash & Style', nameAr: 'غسيل وتصفيف', price: 60, durationMin: 20, category: 'Care', color: '#22C55E' },
+  { name: 'Classic Haircut', nameAr: 'قص شعر كلاسيك', price: 120, category: 'Hair' },
+  { name: 'Fade Haircut', nameAr: 'قص فيد', price: 150, category: 'Hair' },
+  { name: 'Kids Haircut', nameAr: 'قص أطفال', price: 80, category: 'Hair' },
+  { name: 'Beard Trim', nameAr: 'تهذيب اللحية', price: 70, category: 'Beard' },
+  { name: 'Royal Shave', nameAr: 'حلاقة ملكية', price: 130, category: 'Beard' },
+  { name: 'Hair Color', nameAr: 'صبغة شعر', price: 300, category: 'Color' },
+  { name: 'Highlights', nameAr: 'هاي لايت', price: 450, category: 'Color' },
+  { name: 'Face Mask', nameAr: 'ماسك للوجه', price: 100, category: 'Care' },
+  { name: 'Head Massage', nameAr: 'مساج للرأس', price: 90, category: 'Care' },
+  { name: 'Hair Wash & Style', nameAr: 'غسيل وتصفيف', price: 60, category: 'Care' },
 ];
-
-const BARBER_COLORS = ['#C9A227', '#3B82F6', '#10B981', '#8B5CF6', '#F59E0B', '#EC4899'];
 
 const STAFF_BY_BRANCH = {
   HELWAN: {
@@ -108,11 +106,6 @@ const STAFF_BY_BRANCH = {
     ],
   },
 };
-
-const CUSTOMER_NAMES = [
-  'Mohamed Adel', 'Ali Mostafa', 'Khaled Samir', 'Hany Ashraf', 'Mina George',
-  'Ibrahim Saad', 'Waleed Tarek', 'Ramy Nader', 'Sameh Fouad', 'Bassem Wagdy',
-];
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
@@ -173,8 +166,6 @@ async function main() {
             name: tpl.name,
             nameAr: tpl.nameAr,
             price,
-            durationMin: tpl.durationMin,
-            color: tpl.color,
             categoryId: categoryMap[tpl.category],
           },
         }),
@@ -198,14 +189,13 @@ async function main() {
 
     // ----------------------------------------- barbers (no login accounts)
     const barbers = [];
-    for (const [index, b] of cfg.barbers.entries()) {
+    for (const b of cfg.barbers) {
       const barber = await prisma.barber.create({
         data: {
           branchId: branch.id,
           fullName: b.fullName,
           fullNameAr: b.fullNameAr,
           phone: `+20 1${randInt(10, 55)} ${randInt(100, 999)} ${randInt(1000, 9999)}`,
-          color: BARBER_COLORS[index % BARBER_COLORS.length],
           commissionPercent: b.commission,
           hiredAt: new Date(Date.now() - randInt(200, 1500) * 86_400_000),
           rateHistory: {
@@ -273,21 +263,16 @@ async function main() {
           };
         });
 
-        const discount = Math.random() < 0.15 ? round2(subtotal * 0.1) : 0;
-        const total = round2(subtotal - discount);
 
         await prisma.invoice.create({
           data: {
             branchId: branch.id,
             invoiceNumber: `${branch.code}-${year}-${String(invoiceSeq++).padStart(4, '0')}`,
             barberId: barber.id,
-            customerName: pick(CUSTOMER_NAMES),
-            customerPhone: `+20 111 222 ${randInt(1000, 9999)}`,
             subtotal,
-            discount,
-            total,
+            total: subtotal,
             commissionTotal,
-            shopTotal: round2(total - commissionTotal),
+            shopTotal: round2(subtotal - commissionTotal),
             paymentMethod: pick(['CASH', 'CASH', 'CARD', 'WALLET']),
             status: 'PAID',
             paidAt,
@@ -302,13 +287,14 @@ async function main() {
     // ------- expenses
     await prisma.expense.createMany({
       data: [
-        ['Monthly rent', 'RENT', 15000],
-        ['Electricity bill', 'UTILITIES', 2200],
-        ['Hair products restock', 'SUPPLIES', 4800],
-        ['Equipment maintenance', 'MAINTENANCE', 1200],
-      ].map(([title, category, amount]) => ({
+        ['Monthly rent', 'إيجار الشهر', 'RENT', 15000],
+        ['Electricity bill', 'فاتورة الكهرباء', 'UTILITIES', 2200],
+        ['Hair products restock', 'شراء مستلزمات', 'SUPPLIES', 4800],
+        ['Equipment maintenance', 'صيانة المعدات', 'MAINTENANCE', 1200],
+      ].map(([title, titleAr, category, amount]) => ({
         branchId: branch.id,
         title,
+        titleAr,
         category,
         amount,
         createdById: owner.id,

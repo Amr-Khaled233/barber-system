@@ -181,7 +181,6 @@ model Barber {
   fullName   String
   fullNameAr String?
   phone      String?
-  color      String? // chip colour in the UI
 
   /// Percentage of each sale this barber keeps (0-100).
   commissionPercent Decimal @default(40) @db.Decimal(5, 2)
@@ -249,8 +248,6 @@ model Service {
   nameAr      String
   description String?
   price       Decimal @db.Decimal(10, 2)
-  durationMin Int     @default(30)
-  color       String?
   isActive    Boolean @default(true)
 
   categoryId String?
@@ -277,12 +274,7 @@ model Invoice {
   /// The barber credited with the sale. Lines may override it.
   barberId String
 
-  // Customers are not a managed entity — just what the cashier types.
-  customerName  String?
-  customerPhone String?
-
   subtotal Decimal @db.Decimal(10, 2)
-  discount Decimal @default(0) @db.Decimal(10, 2)
   total    Decimal @db.Decimal(10, 2)
 
   /// Snapshot of the split at the moment of sale.
@@ -344,6 +336,7 @@ model Expense {
   branchId String
 
   title    String
+  titleAr  String?
   category String   @default("GENERAL")
   amount   Decimal  @db.Decimal(10, 2)
   note     String?

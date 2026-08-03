@@ -296,7 +296,6 @@ export function DateRangeFilter({ value, onChange }) {
     { key: 'today', label: t('common.today') },
     { key: 'week', label: t('common.thisWeek') },
     { key: 'month', label: t('common.thisMonth') },
-    { key: 'year', label: t('common.thisYear') },
   ];
 
   return (

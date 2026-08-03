@@ -11,50 +11,14 @@ import { parsePagination, paginated, num, dayjs } from '../../utils/helpers.js';
 
 const router = Router();
 
-// ============================================================ AUDIT LOG
-
-router.get(
-  '/audit',
-  requirePermission(P.AUDIT_VIEW),
-  asyncHandler(async (req, res) => {
-    const { page, pageSize, skip, take } = parsePagination(req.query, 30);
-    const { action, entityType, from, to } = req.query;
-
-    const where = {
-      ...(action ? { action: { contains: String(action) } } : {}),
-      ...(entityType ? { entityType: String(entityType) } : {}),
-      ...(from || to
-        ? {
-            createdAt: {
-              ...(from ? { gte: dayjs(String(from)).startOf('day').toDate() } : {}),
-              ...(to ? { lte: dayjs(String(to)).endOf('day').toDate() } : {}),
-            },
-          }
-        : {}),
-    };
-
-    const [items, total] = await Promise.all([
-      prisma.auditLog.findMany({
-        where,
-        skip,
-        take,
-        orderBy: { createdAt: 'desc' },
-        include: {
-          actor: { select: { id: true, fullName: true, fullNameAr: true, role: true } },
-          branch: { select: { id: true, name: true, nameAr: true } },
-        },
-      }),
-      prisma.auditLog.count({ where }),
-    ]);
-
-    res.json(paginated(items, total, { page, pageSize }));
-  }),
-);
+// Note: audit entries are still written for every sensitive action, but there
+// is no screen for them — the log is for forensics, not day-to-day use.
 
 // ============================================================== EXPENSES
 
 const expenseSchema = z.object({
   title: z.string().min(2).max(120),
+  titleAr: z.string().max(120).optional(),
   category: z.string().max(60).default('GENERAL'),
   amount: z.coerce.number().min(0),
   note: z.string().max(255).optional(),

@@ -36,8 +36,6 @@ export const P = {
   REPORT_COMMISSION: 'report.commission',
   REPORT_EXPORT: 'report.export',
 
-  // System
-  AUDIT_VIEW: 'audit.view',
 };
 
 const ALL = Object.values(P);

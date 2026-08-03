@@ -19,7 +19,6 @@ import Branches from './pages/Branches.jsx';
 import Cashiers from './pages/Cashiers.jsx';
 import Reports from './pages/Reports.jsx';
 import Expenses from './pages/Expenses.jsx';
-import AuditLog from './pages/AuditLog.jsx';
 
 // ------------------------------------------------------------------ splash
 function Splash() {
@@ -95,7 +94,7 @@ function AppRoutes() {
         />
         <Route
           path="barbers"
-          element={<RequirePermission permission={P.BARBER_VIEW}><Barbers /></RequirePermission>}
+          element={<RequirePermission permission={P.BARBER_MANAGE}><Barbers /></RequirePermission>}
         />
         <Route
           path="commissions"
@@ -120,10 +119,6 @@ function AppRoutes() {
         <Route
           path="expenses"
           element={<RequirePermission permission={P.EXPENSE_MANAGE}><Expenses /></RequirePermission>}
-        />
-        <Route
-          path="audit"
-          element={<RequirePermission permission={P.AUDIT_VIEW}><AuditLog /></RequirePermission>}
         />
 
         <Route path="*" element={<NotFound />} />

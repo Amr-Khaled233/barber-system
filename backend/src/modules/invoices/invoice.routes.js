@@ -8,26 +8,23 @@ import { asyncHandler, notFound, badRequest, forbidden } from '../../utils/error
 import { P } from '../../auth/permissions.js';
 import { recordAudit } from '../../services/audit.service.js';
 import { buildInvoiceLines } from '../../services/commission.service.js';
-import { num, round2, dayjs, parsePagination, paginated } from '../../utils/helpers.js';
+import { num, dayjs, parsePagination, paginated } from '../../utils/helpers.js';
 
 const router = Router();
 
-const itemSchema = z.object({
-  serviceId: z.string().uuid().optional(),
-  // Defaults to the invoice's barber; set it to split a ticket between two.
-  barberId: z.string().uuid().optional(),
-  name: z.string().max(120).optional(),
-  nameAr: z.string().max(120).optional(),
-  unitPrice: z.coerce.number().min(0).optional(),
-  quantity: z.coerce.number().int().min(1).max(100).default(1),
-});
-
 const createSchema = z.object({
   barberId: z.string().uuid(),
-  items: z.array(itemSchema).min(1),
-  customerName: z.string().max(120).optional(),
-  customerPhone: z.string().max(30).optional(),
-  discount: z.coerce.number().min(0).default(0),
+  items: z
+    .array(
+      z.object({
+        serviceId: z.string().uuid().optional(),
+        name: z.string().max(120).optional(),
+        nameAr: z.string().max(120).optional(),
+        unitPrice: z.coerce.number().min(0).optional(),
+        quantity: z.coerce.number().int().min(1).max(100).default(1),
+      }),
+    )
+    .min(1),
   paymentMethod: z.enum(['CASH', 'CARD', 'TRANSFER', 'WALLET']).default('CASH'),
   note: z.string().max(255).optional(),
   branchId: z.string().uuid().optional(),
@@ -38,7 +35,6 @@ function shape(invoice, { includeCommission = true } = {}) {
   const base = {
     ...invoice,
     subtotal: num(invoice.subtotal),
-    discount: num(invoice.discount),
     total: num(invoice.total),
     commissionTotal: num(invoice.commissionTotal),
     shopTotal: num(invoice.shopTotal),
@@ -107,7 +103,7 @@ router.get(
         take,
         orderBy: { paidAt: 'desc' },
         include: {
-          barber: { select: { id: true, fullName: true, fullNameAr: true, color: true } },
+          barber: { select: { id: true, fullName: true, fullNameAr: true } },
           branch: { select: { id: true, name: true, nameAr: true, currency: true } },
           createdBy: { select: { id: true, fullName: true } },
           items: true,
@@ -144,9 +140,7 @@ router.get(
           select: { id: true, name: true, nameAr: true, address: true, phone: true, currency: true },
         },
         createdBy: { select: { id: true, fullName: true } },
-        items: {
-          include: { barber: { select: { id: true, fullName: true, fullNameAr: true } } },
-        },
+        items: true,
       },
     });
     if (!invoice) throw notFound('Invoice not found');
@@ -170,7 +164,7 @@ router.post(
       throw forbidden('Select a specific branch first');
     }
 
-    const { barberId, items, discount, paymentMethod, customerName, customerPhone, note } = req.body;
+    const { barberId, items, paymentMethod, note } = req.body;
 
     const barber = await rawPrisma.barber.findFirst({
       where: { id: barberId, branchId },
@@ -181,25 +175,19 @@ router.post(
 
     const { lines, subtotal, commissionTotal } = await buildInvoiceLines({
       branchId,
-      defaultBarberId: barberId,
+      barberId,
       items,
     });
-
-    const total = round2(subtotal - discount);
-    if (total < 0) throw badRequest('Discount cannot exceed the subtotal');
 
     const invoice = await rawPrisma.invoice.create({
       data: {
         branchId,
         invoiceNumber: await nextInvoiceNumber(branchId),
         barberId,
-        customerName: customerName || null,
-        customerPhone: customerPhone || null,
         subtotal,
-        discount,
-        total,
+        total: subtotal,
         commissionTotal,
-        shopTotal: round2(total - commissionTotal),
+        shopTotal: Math.round((subtotal - commissionTotal) * 100) / 100,
         paymentMethod,
         note: note || null,
         status: 'PAID',
@@ -208,7 +196,7 @@ router.post(
         items: { create: lines },
       },
       include: {
-        items: { include: { barber: { select: { id: true, fullName: true, fullNameAr: true } } } },
+        items: true,
         barber: { select: { id: true, fullName: true, fullNameAr: true } },
         branch: { select: { id: true, name: true, nameAr: true, currency: true } },
       },
@@ -220,7 +208,7 @@ router.post(
       entityType: 'Invoice',
       entityId: invoice.id,
       branchId,
-      after: { invoiceNumber: invoice.invoiceNumber, total, barberId },
+      after: { invoiceNumber: invoice.invoiceNumber, total: subtotal, barberId },
     });
 
     res.status(201).json({

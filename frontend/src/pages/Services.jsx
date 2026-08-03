@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Scissors, Plus, Pencil, Trash2, Clock } from 'lucide-react';
+import { Tag, Plus, Pencil, Trash2 } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext.jsx';
 import { useI18n } from '../i18n/index.jsx';
@@ -11,7 +11,7 @@ import {
 } from '../components/ui.jsx';
 import { formatMoney } from '../utils/format.js';
 
-const EMPTY = { name: '', nameAr: '', price: 100, durationMin: 30, categoryId: '', color: '#C9A227', description: '' };
+const EMPTY = { name: '', nameAr: '', price: 100, categoryId: '', description: '' };
 
 export default function Services() {
   const { can, activeBranchId, branches } = useAuth();
@@ -48,7 +48,6 @@ export default function Services() {
     const payload = {
       ...form,
       price: Number(form.price),
-      durationMin: Number(form.durationMin),
       categoryId: form.categoryId || null,
       branchId: activeBranchId !== 'all' ? activeBranchId : branches[0]?.id,
     };
@@ -115,7 +114,7 @@ export default function Services() {
       ) : error ? (
         <ErrorBlock message={error} onRetry={reload} />
       ) : services.length === 0 ? (
-        <Card><EmptyState message={t('services.noServices')} icon={Scissors} /></Card>
+        <Card><EmptyState message={t('services.noServices')} icon={Tag} /></Card>
       ) : (
         <div className="space-y-5">
           {grouped.map((group, index) => (
@@ -128,25 +127,17 @@ export default function Services() {
                 {group.items.map((service) => (
                   <Card key={service.id} className={`!p-4 ${!service.isActive ? 'opacity-60' : ''}`}>
                     <div className="flex items-start gap-3">
-                      <span
-                        className="w-1.5 h-full min-h-[46px] rounded-full shrink-0"
-                        style={{ background: service.color ?? '#C9A227' }}
-                      />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
                           <h4 className="font-bold truncate">{pick(service)}</h4>
                           {!service.isActive && (
-                            <Badge status="ARCHIVED">{t('services.inactive')}</Badge>
+                            <Badge status="ARCHIVED">{t('common.inactive')}</Badge>
                           )}
                         </div>
 
                         <div className="flex items-center gap-3 mt-1.5">
                           <span className="text-lg font-extrabold text-gold-600 dark:text-gold-400 tabular-nums">
                             {formatMoney(service.price)}
-                          </span>
-                          <span className="inline-flex items-center gap-1 text-xs text-ink-500">
-                            <Clock size={12} />
-                            {service.durationMin} {t('appointments.minutes')}
                           </span>
                         </div>
 
@@ -162,8 +153,8 @@ export default function Services() {
                             onClick={() => {
                               setForm({
                                 name: service.name, nameAr: service.nameAr,
-                                price: service.price, durationMin: service.durationMin,
-                                categoryId: service.categoryId ?? '', color: service.color ?? '#C9A227',
+                                price: service.price,
+                                categoryId: service.categoryId ?? '',
                                 description: service.description ?? '',
                               });
                               setModal({ mode: 'edit', service });
@@ -217,10 +208,6 @@ export default function Services() {
             <input className="input" type="number" min={0} step="0.5" required value={form.price} onChange={update('price')} />
           </div>
           <div>
-            <label className="label">{t('services.duration')} *</label>
-            <input className="input" type="number" min={5} max={600} step={5} required value={form.durationMin} onChange={update('durationMin')} />
-          </div>
-          <div>
             <label className="label">{t('services.category')}</label>
             <select className="input" value={form.categoryId} onChange={update('categoryId')}>
               <option value="">—</option>
@@ -228,10 +215,6 @@ export default function Services() {
                 <option key={c.id} value={c.id}>{pick(c)}</option>
               ))}
             </select>
-          </div>
-          <div>
-            <label className="label">{t('services.color')}</label>
-            <input className="input !p-1 h-[42px]" type="color" value={form.color} onChange={update('color')} />
           </div>
           <div className="sm:col-span-2">
             <label className="label">{t('common.details')}</label>

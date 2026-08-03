@@ -16,8 +16,6 @@ const serviceSchema = z.object({
   nameAr: z.string().min(2).max(120),
   description: z.string().max(500).optional(),
   price: z.coerce.number().min(0).max(1_000_000),
-  durationMin: z.coerce.number().int().min(5).max(600).default(30),
-  color: z.string().max(20).optional(),
   categoryId: z.string().uuid().nullable().optional(),
   branchId: z.string().uuid().optional(),
 });
