@@ -41,6 +41,15 @@
   :focus-visible {
     @apply outline-none ring-2 ring-gold-500 ring-offset-2 ring-offset-white dark:ring-offset-ink-950;
   }
+
+  /* Emails, phone numbers and passwords are written left-to-right even in an
+     Arabic interface. Without this they hug the left edge of the field while
+     everything around them is right-aligned — and collide with the trailing
+     icon, which sits on the left in RTL. */
+  html[dir='rtl'] input[dir='ltr'],
+  html[dir='rtl'] textarea[dir='ltr'] {
+    text-align: right;
+  }
 }
 
 @layer components {
@@ -93,19 +102,34 @@
   .table-wrap {
     @apply overflow-x-auto -mx-4 sm:mx-0 sm:rounded-xl;
   }
+
+  /* Grid tables: every cell is boxed, so columns stay readable when a row
+     carries a lot of numbers. Borders are drawn on the cells themselves and
+     collapsed, which keeps them crisp at any zoom level. */
   .table {
-    @apply w-full text-sm border-collapse;
+    @apply w-full text-sm border-collapse
+           border border-ink-200 dark:border-ink-800;
   }
   .table thead th {
-    @apply bg-ink-100 dark:bg-ink-800/60 px-4 py-3
+    @apply bg-ink-100 dark:bg-ink-800/70 px-4 py-3
            text-start text-xs font-bold uppercase tracking-wider
-           text-ink-500 dark:text-ink-400 whitespace-nowrap;
+           text-ink-600 dark:text-ink-300 whitespace-nowrap
+           border border-ink-200 dark:border-ink-700;
   }
   .table tbody td {
-    @apply px-4 py-3 border-t border-ink-100 dark:border-ink-800 align-middle;
+    @apply px-4 py-3 align-middle
+           border border-ink-200 dark:border-ink-800;
+  }
+  .table tbody tr:nth-child(even) {
+    @apply bg-ink-50/60 dark:bg-ink-900/40;
   }
   .table tbody tr:hover {
-    @apply bg-ink-50 dark:bg-ink-800/40;
+    @apply bg-gold-50 dark:bg-gold-500/[0.06];
+  }
+  .table tfoot td {
+    @apply px-4 py-3 font-bold
+           bg-gold-50 dark:bg-gold-500/10
+           border border-ink-200 dark:border-ink-700;
   }
 
   .skeleton {

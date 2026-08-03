@@ -1,6 +1,6 @@
 import { Router } from 'express';
 
-import { requireAnyPermission, requirePermission } from '../../middleware/authorize.js';
+import { requirePermission } from '../../middleware/authorize.js';
 import { requireGlobalScope } from '../../middleware/tenant.js';
 import { runUnscoped } from '../../db/context.js';
 import { asyncHandler, forbidden } from '../../utils/errors.js';
@@ -10,17 +10,14 @@ import { recordAudit } from '../../services/audit.service.js';
 import {
   revenueSummary,
   revenueTimeSeries,
-  barberPerformance,
+  barberCommissions,
   topServices,
-  attendanceReport,
   branchComparison,
-  myEarnings,
 } from './report.service.js';
 import { buildExcel, buildPdf } from './export.service.js';
 
 const router = Router();
 
-/** Every report route shares the same window + scope resolution. */
 function reportContext(req) {
   const { start, end } = resolveDateRange({
     from: req.query.from,
@@ -33,33 +30,6 @@ function reportContext(req) {
 const fmtRange = (start, end) =>
   `${dayjs(start).format('DD MMM YYYY')} — ${dayjs(end).format('DD MMM YYYY')}`;
 
-// ------------------------------------------------------------ GET /overview
-router.get(
-  '/overview',
-  requirePermission(P.REPORT_VIEW),
-  asyncHandler(async (req, res) => {
-    const ctx = reportContext(req);
-    const granularity = ['day', 'week', 'month'].includes(req.query.granularity)
-      ? req.query.granularity
-      : 'day';
-
-    const [summary, series, services, barbers] = await Promise.all([
-      revenueSummary(ctx),
-      revenueTimeSeries({ ...ctx, granularity }),
-      topServices({ ...ctx, limit: 8 }),
-      barberPerformance(ctx),
-    ]);
-
-    res.json({
-      range: { start: ctx.start, end: ctx.end, granularity },
-      summary,
-      series,
-      topServices: services,
-      topBarbers: barbers.slice(0, 5),
-    });
-  }),
-);
-
 // ------------------------------------------------------------- GET /revenue
 router.get(
   '/revenue',
@@ -70,29 +40,32 @@ router.get(
       ? req.query.granularity
       : 'day';
 
-    const [summary, series] = await Promise.all([
+    const [summary, series, services] = await Promise.all([
       revenueSummary(ctx),
       revenueTimeSeries({ ...ctx, granularity }),
+      topServices({ ...ctx, limit: 8 }),
     ]);
 
-    res.json({ range: { start: ctx.start, end: ctx.end }, summary, series });
+    res.json({ range: { start: ctx.start, end: ctx.end }, summary, series, topServices: services });
   }),
 );
 
-// ------------------------------------------------------------- GET /barbers
+// --------------------------------------------------------- GET /commissions
 router.get(
-  '/barbers',
-  requirePermission(P.REPORT_VIEW),
+  '/commissions',
+  requirePermission(P.REPORT_COMMISSION),
   asyncHandler(async (req, res) => {
     const ctx = reportContext(req);
-    const rows = await barberPerformance(ctx);
+    const rows = await barberCommissions(ctx);
+
     res.json({
       range: { start: ctx.start, end: ctx.end },
       barbers: rows,
       totals: {
+        jobs: rows.reduce((s, r) => s + r.jobs, 0),
         revenue: round2(rows.reduce((s, r) => s + r.revenue, 0)),
-        commission: round2(rows.reduce((s, r) => s + r.commission, 0)),
-        appointments: rows.reduce((s, r) => s + r.appointments, 0),
+        earnings: round2(rows.reduce((s, r) => s + r.earnings, 0)),
+        shopShare: round2(rows.reduce((s, r) => s + r.shopShare, 0)),
       },
     });
   }),
@@ -104,27 +77,16 @@ router.get(
   requirePermission(P.REPORT_VIEW),
   asyncHandler(async (req, res) => {
     const ctx = reportContext(req);
-    const rows = await topServices({ ...ctx, limit: Number(req.query.limit) || 20 });
+    const rows = await topServices({ ...ctx, limit: Number(req.query.limit) || 30 });
     res.json({ range: { start: ctx.start, end: ctx.end }, services: rows });
   }),
 );
 
-// ---------------------------------------------------------- GET /attendance
-router.get(
-  '/attendance',
-  requirePermission(P.REPORT_VIEW),
-  asyncHandler(async (req, res) => {
-    const ctx = reportContext(req);
-    const rows = await attendanceReport(ctx);
-    res.json({ range: { start: ctx.start, end: ctx.end }, attendance: rows });
-  }),
-);
-
-// ------------------------------- GET /branch-comparison  (SUPER ADMIN only)
+// ------------------------------- GET /branch-comparison  (OWNER only)
 router.get(
   '/branch-comparison',
   requireGlobalScope,
-  requirePermission(P.REPORT_COMPARE_BRANCHES),
+  requirePermission(P.REPORT_VIEW),
   asyncHandler(async (req, res) => {
     const { start, end } = resolveDateRange({
       from: req.query.from,
@@ -142,21 +104,9 @@ router.get(
         revenue: round2(branches.reduce((s, b) => s + b.revenue, 0)),
         commission: round2(branches.reduce((s, b) => s + b.commission, 0)),
         netProfit: round2(branches.reduce((s, b) => s + b.netProfit, 0)),
-        appointments: branches.reduce((s, b) => s + b.appointments, 0),
-        staffCount: branches.reduce((s, b) => s + b.staffCount, 0),
+        barberCount: branches.reduce((s, b) => s + b.barberCount, 0),
       },
     });
-  }),
-);
-
-// -------------------------------------- GET /my-earnings  (barber's own view)
-router.get(
-  '/my-earnings',
-  requireAnyPermission(P.REPORT_VIEW_OWN, P.REPORT_VIEW),
-  asyncHandler(async (req, res) => {
-    const ctx = reportContext(req);
-    const data = await myEarnings({ ...ctx, barberId: req.user.id });
-    res.json({ range: { start: ctx.start, end: ctx.end }, ...data });
   }),
 );
 
@@ -168,35 +118,35 @@ async function collectExportData(req, type) {
   const ctx = reportContext(req);
 
   switch (type) {
-    case 'barbers': {
-      const rows = await barberPerformance(ctx);
+    case 'commissions': {
+      const rows = await barberCommissions(ctx);
       return {
-        title: 'Barber Performance Report',
+        title: 'Barber Commission Report',
         columns: [
           { header: 'Barber', key: 'fullName', width: 24 },
           { header: 'Branch', key: 'branchName', width: 18 },
-          { header: 'Appointments', key: 'appointments', width: 14, align: 'right' },
-          { header: 'Completed', key: 'completed', width: 12, align: 'right' },
-          { header: 'Revenue', key: 'revenue', width: 14, numFmt: CURRENCY_FMT, align: 'right' },
-          { header: 'Commission %', key: 'commissionPercent', width: 13, align: 'right' },
-          { header: 'Commission', key: 'commission', width: 14, numFmt: CURRENCY_FMT, align: 'right' },
-          { header: 'Rating', key: 'rating', width: 10, align: 'right' },
+          { header: 'Jobs', key: 'jobs', width: 10, align: 'right' },
+          { header: 'Revenue', key: 'revenue', width: 15, numFmt: CURRENCY_FMT, align: 'right' },
+          { header: 'Rate %', key: 'commissionPercent', width: 10, align: 'right' },
+          { header: 'Earned', key: 'earnings', width: 15, numFmt: CURRENCY_FMT, align: 'right' },
+          { header: 'Shop Share', key: 'shopShare', width: 15, numFmt: CURRENCY_FMT, align: 'right' },
         ],
         rows: rows.map((r) => ({ ...r, branchName: r.branch?.name ?? '-' })),
         totals: {
           fullName: 'TOTAL',
+          jobs: rows.reduce((s, r) => s + r.jobs, 0),
           revenue: round2(rows.reduce((s, r) => s + r.revenue, 0)),
-          commission: round2(rows.reduce((s, r) => s + r.commission, 0)),
-          appointments: rows.reduce((s, r) => s + r.appointments, 0),
+          earnings: round2(rows.reduce((s, r) => s + r.earnings, 0)),
+          shopShare: round2(rows.reduce((s, r) => s + r.shopShare, 0)),
         },
         ctx,
       };
     }
 
     case 'services': {
-      const rows = await topServices({ ...ctx, limit: 100 });
+      const rows = await topServices({ ...ctx, limit: 200 });
       return {
-        title: 'Service Popularity Report',
+        title: 'Service Sales Report',
         columns: [
           { header: 'Service', key: 'name', width: 28 },
           { header: 'Service (AR)', key: 'nameAr', width: 28 },
@@ -213,27 +163,8 @@ async function collectExportData(req, type) {
       };
     }
 
-    case 'attendance': {
-      const rows = await attendanceReport(ctx);
-      return {
-        title: 'Attendance Report',
-        columns: [
-          { header: 'Employee', key: 'fullName', width: 24 },
-          { header: 'Role', key: 'role', width: 16 },
-          { header: 'Days', key: 'daysRecorded', width: 10, align: 'right' },
-          { header: 'Present', key: 'present', width: 10, align: 'right' },
-          { header: 'Late', key: 'late', width: 10, align: 'right' },
-          { header: 'Absent', key: 'absent', width: 10, align: 'right' },
-          { header: 'Hours', key: 'hoursWorked', width: 12, align: 'right' },
-          { header: 'Rate %', key: 'attendanceRate', width: 10, align: 'right' },
-        ],
-        rows,
-        ctx,
-      };
-    }
-
     case 'branches': {
-      if (!req.user.isSuperAdmin) throw forbidden('Owner access required');
+      if (!req.user.isOwner) throw forbidden('Owner access required');
       const rows = await runUnscoped(() => branchComparison({ start: ctx.start, end: ctx.end }));
       return {
         title: 'Branch Comparison Report',
@@ -245,8 +176,7 @@ async function collectExportData(req, type) {
           { header: 'Expenses', key: 'expenses', width: 14, numFmt: CURRENCY_FMT, align: 'right' },
           { header: 'Net Profit', key: 'netProfit', width: 15, numFmt: CURRENCY_FMT, align: 'right' },
           { header: 'Invoices', key: 'invoiceCount', width: 11, align: 'right' },
-          { header: 'Staff', key: 'staffCount', width: 9, align: 'right' },
-          { header: 'Rating', key: 'rating', width: 9, align: 'right' },
+          { header: 'Barbers', key: 'barberCount', width: 10, align: 'right' },
         ],
         rows,
         totals: {
@@ -289,7 +219,6 @@ async function collectExportData(req, type) {
   }
 }
 
-// ---------------------------------------------- GET /export/:type.(xlsx|pdf)
 router.get(
   '/export/:type',
   requirePermission(P.REPORT_EXPORT),
@@ -327,9 +256,7 @@ router.get(
           title: data.title,
           subtitle,
           meta,
-          sections: [
-            { title: data.title, columns: data.columns, rows: data.rows, totals: data.totals },
-          ],
+          sections: [{ title: data.title, columns: data.columns, rows: data.rows, totals: data.totals }],
         },
         res,
       );
@@ -340,17 +267,14 @@ router.get(
       title: data.title,
       subtitle,
       sheets: [
-        {
-          name: type,
-          title: data.title,
-          columns: data.columns,
-          rows: data.rows,
-          totals: data.totals,
-        },
+        { name: type, title: data.title, columns: data.columns, rows: data.rows, totals: data.totals },
       ],
     });
 
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
     res.setHeader('Content-Disposition', `attachment; filename="${filename}.xlsx"`);
     res.send(Buffer.from(buffer));
   }),

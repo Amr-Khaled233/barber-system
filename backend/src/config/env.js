@@ -45,4 +45,19 @@ export const env = {
     ownerPassword: process.env.SEED_OWNER_PASSWORD ?? 'Owner@1234',
     defaultPassword: process.env.SEED_DEFAULT_PASSWORD ?? 'Pass@1234',
   },
+
+  // Where password-reset links point. Must be the public URL of the frontend.
+  appUrl: (process.env.APP_URL ?? 'http://localhost:5173').replace(/\/+$/, ''),
+
+  smtp: {
+    host: process.env.SMTP_HOST ?? '',
+    port: Number(process.env.SMTP_PORT ?? 587),
+    user: process.env.SMTP_USER ?? '',
+    pass: process.env.SMTP_PASS ?? '',
+    from: process.env.SMTP_FROM ?? process.env.SMTP_USER ?? 'no-reply@barber.local',
+  },
+
+  passwordReset: {
+    ttlMinutes: Number(process.env.PASSWORD_RESET_TTL_MINUTES ?? 60),
+  },
 };

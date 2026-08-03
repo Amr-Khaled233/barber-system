@@ -2,49 +2,32 @@ import { rawPrisma } from '../db/prisma.js';
 import { num, round2 } from '../utils/helpers.js';
 
 /**
- * Resolve the commission percentage that applies to a barber for a given
- * service at a given moment.
- *
- * Precedence:  service-specific active rule  >  barber-wide active rule
- *              >  BarberProfile.defaultCommission  >  0
+ * Build priced invoice lines, freezing each barber's commission rate onto the
+ * line at the moment of sale. A later rate change can therefore never rewrite
+ * what someone already earned.
  */
-export async function resolveCommissionPercent({ branchId, barberId, serviceId, at = new Date() }) {
-  const rules = await rawPrisma.commissionRule.findMany({
-    where: {
-      branchId,
-      barberId,
-      effectiveFrom: { lte: at },
-      AND: [
-        // Rule is still open, or was open at `at`
-        { OR: [{ effectiveTo: null }, { effectiveTo: { gte: at } }] },
-        // Either the service-specific rule, or the barber-wide one
-        { OR: [{ serviceId: serviceId ?? null }, { serviceId: null }] },
-      ],
-    },
-    orderBy: [{ effectiveFrom: 'desc' }],
-  });
-
-  const serviceRule = rules.find((r) => r.serviceId === serviceId);
-  if (serviceRule) return num(serviceRule.percent);
-
-  const globalRule = rules.find((r) => r.serviceId === null);
-  if (globalRule) return num(globalRule.percent);
-
-  const profile = await rawPrisma.barberProfile.findUnique({
-    where: { userId: barberId },
-    select: { defaultCommission: true },
-  });
-  return profile ? num(profile.defaultCommission) : 0;
-}
-
-/** Build priced invoice lines with a frozen commission snapshot on each. */
-export async function buildInvoiceLines({ branchId, barberId, items, at = new Date() }) {
+export async function buildInvoiceLines({ branchId, defaultBarberId, items }) {
   const lines = [];
   let subtotal = 0;
   let commissionTotal = 0;
 
+  // One lookup for every barber referenced by the invoice.
+  const barberIds = [...new Set(items.map((i) => i.barberId || defaultBarberId))];
+  const barbers = await rawPrisma.barber.findMany({
+    where: { id: { in: barberIds }, branchId },
+    select: { id: true, commissionPercent: true, isActive: true },
+  });
+  const barberById = new Map(barbers.map((b) => [b.id, b]));
+
+  for (const id of barberIds) {
+    if (!barberById.has(id)) {
+      throw Object.assign(new Error('Barber does not belong to this branch'), { status: 400 });
+    }
+  }
+
   for (const item of items) {
-    const lineBarberId = item.barberId || barberId;
+    const barberId = item.barberId || defaultBarberId;
+    const barber = barberById.get(barberId);
     const quantity = Number(item.quantity ?? 1);
 
     let name = item.name;
@@ -64,13 +47,12 @@ export async function buildInvoiceLines({ branchId, barberId, items, at = new Da
       if (item.unitPrice === undefined || item.unitPrice === null) unitPrice = num(service.price);
     }
 
+    if (!name) {
+      throw Object.assign(new Error('Every invoice line needs a service or a name'), { status: 400 });
+    }
+
     const lineTotal = round2(unitPrice * quantity);
-    const percent = await resolveCommissionPercent({
-      branchId,
-      barberId: lineBarberId,
-      serviceId: item.serviceId ?? null,
-      at,
-    });
+    const percent = num(barber.commissionPercent);
     const commissionAmount = round2((lineTotal * percent) / 100);
 
     subtotal = round2(subtotal + lineTotal);
@@ -78,9 +60,9 @@ export async function buildInvoiceLines({ branchId, barberId, items, at = new Da
 
     lines.push({
       serviceId: item.serviceId ?? null,
-      barberId: lineBarberId,
-      name: name ?? 'Service',
-      nameAr: nameAr ?? name ?? 'خدمة',
+      barberId,
+      name,
+      nameAr: nameAr ?? name,
       unitPrice,
       quantity,
       lineTotal,
@@ -93,14 +75,14 @@ export async function buildInvoiceLines({ branchId, barberId, items, at = new Da
 }
 
 /**
- * Close the currently active rule and open a new one. Nothing is ever deleted,
- * so `commission_rules` doubles as the historical record required by the spec.
+ * Change a barber's rate. The previous entry is closed rather than replaced,
+ * so `barber_rate_history` doubles as the audit trail.
  */
-export async function changeCommission({ branchId, barberId, serviceId = null, percent, createdById, note }) {
+export async function changeBarberRate({ barberId, percent, changedByName, note }) {
   const now = new Date();
 
-  const current = await rawPrisma.commissionRule.findFirst({
-    where: { branchId, barberId, serviceId, effectiveTo: null },
+  const current = await rawPrisma.barberRateHistory.findFirst({
+    where: { barberId, effectiveTo: null },
     orderBy: { effectiveFrom: 'desc' },
   });
 
@@ -108,29 +90,18 @@ export async function changeCommission({ branchId, barberId, serviceId = null, p
 
   await rawPrisma.$transaction(async (tx) => {
     if (current) {
-      await tx.commissionRule.update({
+      await tx.barberRateHistory.update({
         where: { id: current.id },
         data: { effectiveTo: now },
       });
     }
-    await tx.commissionRule.create({
-      data: {
-        branchId,
-        barberId,
-        serviceId,
-        percent,
-        effectiveFrom: now,
-        createdById,
-        note,
-      },
+    await tx.barberRateHistory.create({
+      data: { barberId, percent, effectiveFrom: now, changedByName, note },
     });
-    // Keep the profile fallback in sync with the barber-wide rate.
-    if (serviceId === null) {
-      await tx.barberProfile.updateMany({
-        where: { userId: barberId, branchId },
-        data: { defaultCommission: percent },
-      });
-    }
+    await tx.barber.update({
+      where: { id: barberId },
+      data: { commissionPercent: percent },
+    });
   });
 
   return { previousPercent, newPercent: percent };

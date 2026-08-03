@@ -8,10 +8,9 @@ import { forbidden, badRequest } from '../utils/errors.js';
  * to `req.branchScope`.
  *
  * Scope resolution:
- *   • SUPER_ADMIN with `X-Branch-Id` / `?branchId=` -> that single branch
- *   • SUPER_ADMIN without a selection            -> all active branches
- *   • Everyone else with a selection             -> only if it's in their list
- *   • Everyone else without a selection          -> all branches they belong to
+ *   • OWNER with `X-Branch-Id` / `?branchId=`  -> that single branch
+ *   • OWNER without a selection                -> all branches
+ *   • CASHIER                                  -> their own branch, always
  */
 export async function resolveTenant(req, res, next) {
   try {
@@ -24,7 +23,7 @@ export async function resolveTenant(req, res, next) {
     let branchIds;
     let activeBranchId = null;
 
-    if (user.isSuperAdmin) {
+    if (user.isOwner) {
       if (requested && requested !== 'all') {
         const exists = await rawPrisma.branch.findUnique({
           where: { id: String(requested) },
@@ -42,39 +41,32 @@ export async function resolveTenant(req, res, next) {
       if (allowed.length === 0) {
         return next(forbidden('Your account is not linked to any branch'));
       }
-      if (requested && requested !== 'all') {
-        if (!allowed.includes(String(requested))) {
-          return next(forbidden('You do not have access to this branch'));
-        }
-        branchIds = [String(requested)];
-        activeBranchId = String(requested);
-      } else {
-        branchIds = allowed;
-        activeBranchId = allowed.length === 1 ? allowed[0] : user.primaryBranchId ?? allowed[0];
+      // A cashier's scope is fixed; a branch header cannot widen or move it.
+      if (requested && requested !== 'all' && !allowed.includes(String(requested))) {
+        return next(forbidden('You do not have access to this branch'));
       }
+      branchIds = allowed;
+      activeBranchId = allowed[0];
     }
 
     req.branchScope = {
       branchIds,
       activeBranchId,
-      isAllBranches: user.isSuperAdmin && !activeBranchId,
+      isAllBranches: user.isOwner && !activeBranchId,
     };
 
     // Everything from here on is branch-filtered at the database layer.
-    runWithTenant(
-      { branchIds, userId: user.id, role: user.role, bypass: false },
-      () => next(),
-    );
+    runWithTenant({ branchIds, userId: user.id, role: user.role, bypass: false }, () => next());
   } catch (err) {
     next(err);
   }
 }
 
 /**
- * For endpoints that legitimately need cross-branch reads (super-admin branch
- * comparison). Only reachable by SUPER_ADMIN.
+ * For endpoints that legitimately need cross-branch reads (owner branch
+ * comparison). Only reachable by the owner.
  */
 export function requireGlobalScope(req, _res, next) {
-  if (!req.user?.isSuperAdmin) return next(forbidden('Owner access required'));
+  if (!req.user?.isOwner) return next(forbidden('Owner access required'));
   next();
 }

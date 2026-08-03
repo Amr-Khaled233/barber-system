@@ -30,44 +30,31 @@ export async function authenticate(req, _res, next) {
     const user = await rawPrisma.user.findUnique({
       where: { id: payload.sub },
       include: {
-        memberships: { select: { branchId: true, role: true, isPrimary: true } },
-        extraPermissions: { select: { permission: true, granted: true, branchId: true } },
-        primaryBranch: { select: { id: true, name: true, nameAr: true, code: true, currency: true } },
+        branch: { select: { id: true, name: true, nameAr: true, code: true, currency: true } },
       },
     });
 
     if (!user) throw unauthorized('Account no longer exists');
     if (user.status === 'SUSPENDED') throw forbidden('Your account has been suspended');
-    if (user.status === 'PENDING') throw forbidden('Your account is awaiting approval');
     if (user.status === 'ARCHIVED') throw forbidden('Your account has been deactivated');
 
-    const isSuperAdmin = user.role === 'SUPER_ADMIN';
-
-    // Branches this user may ever reach.
-    const allowedBranchIds = isSuperAdmin
-      ? null // null => every branch
-      : [
-          ...new Set(
-            [user.primaryBranchId, ...user.memberships.map((m) => m.branchId)].filter(Boolean),
-          ),
-        ];
+    const isOwner = user.role === 'OWNER';
 
     req.user = {
       id: user.id,
       email: user.email,
       fullName: user.fullName,
       fullNameAr: user.fullNameAr,
-      avatarUrl: user.avatarUrl,
       role: user.role,
       status: user.status,
       language: user.language,
       theme: user.theme,
-      isSuperAdmin,
-      primaryBranchId: user.primaryBranchId,
-      primaryBranch: user.primaryBranch,
-      allowedBranchIds,
-      memberships: user.memberships,
-      permissions: resolvePermissions(user.role, user.extraPermissions),
+      isOwner,
+      // Owner reaches every branch; a cashier reaches exactly one.
+      branchId: user.branchId,
+      branch: user.branch,
+      allowedBranchIds: isOwner ? null : user.branchId ? [user.branchId] : [],
+      permissions: resolvePermissions(user.role),
     };
 
     next();

@@ -8,13 +8,6 @@ import { useTheme } from '../theme/ThemeProvider.jsx';
 import { errorMessage } from '../api/client.js';
 import { Spinner } from '../components/ui.jsx';
 
-const DEMO_ACCOUNTS = [
-  { role: 'SUPER_ADMIN', email: 'owner@barber.local', password: 'Owner@1234' },
-  { role: 'BRANCH_MANAGER', email: 'manager.helwan@barber.local', password: 'Pass@1234' },
-  { role: 'RECEPTIONIST', email: 'reception.helwan@barber.local', password: 'Pass@1234' },
-  { role: 'BARBER', email: 'mostafa@barber.local', password: 'Pass@1234' },
-];
-
 export default function Login() {
   const { login } = useAuth();
   const { t, lang, toggleLang } = useI18n();
@@ -42,12 +35,6 @@ export default function Login() {
     }
   };
 
-  const useDemo = (account) => {
-    setEmail(account.email);
-    setPassword(account.password);
-    setError('');
-  };
-
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-ink-50 dark:bg-ink-950">
       {/* ---------- brand panel (desktop) ---------- */}
@@ -59,40 +46,26 @@ export default function Login() {
               'repeating-linear-gradient(45deg, #C9A227 0, #C9A227 2px, transparent 2px, transparent 14px)',
           }}
         />
-        <div className="relative">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-gold-500 grid place-items-center">
-              <Scissors size={26} className="text-ink-950" />
-            </div>
-            <div>
-              <p className="text-white font-extrabold text-lg leading-tight">{t('app.name')}</p>
-              <p className="text-ink-400 text-xs">{t('app.tagline')}</p>
-            </div>
+        <div className="relative flex items-center gap-3">
+          <div className="w-12 h-12 rounded-xl bg-gold-500 grid place-items-center">
+            <Scissors size={26} className="text-ink-950" />
+          </div>
+          <div>
+            <p className="text-white font-extrabold text-lg leading-tight">{t('app.name')}</p>
+            <p className="text-ink-400 text-xs">{t('app.tagline')}</p>
           </div>
         </div>
 
         <div className="relative">
-          <h2 className="text-4xl font-extrabold text-white leading-tight">
+          <h2 className="text-5xl font-extrabold text-white leading-tight">
             {t('auth.loginTitle')}
           </h2>
-          <p className="text-ink-300 mt-3 max-w-sm">{t('auth.loginSubtitle')}</p>
-
-          <div className="mt-10 grid grid-cols-2 gap-3 max-w-sm">
-            {[
-              { k: 'nav.branches', v: '∞' },
-              { k: 'nav.reports', v: 'PDF · XLSX' },
-              { k: 'nav.staff', v: 'RBAC' },
-              { k: 'settings.language', v: 'AR · EN' },
-            ].map((item) => (
-              <div key={item.k} className="rounded-xl border border-ink-800 bg-ink-900/60 px-4 py-3">
-                <p className="text-gold-400 font-bold text-sm">{item.v}</p>
-                <p className="text-ink-400 text-xs mt-0.5">{t(item.k)}</p>
-              </div>
-            ))}
-          </div>
+          <p className="text-ink-300 mt-4 max-w-sm text-lg">{t('auth.loginSubtitle')}</p>
         </div>
 
-        <p className="relative text-ink-500 text-xs">© {new Date().getFullYear()} {t('app.name')}</p>
+        <p className="relative text-ink-500 text-xs">
+          © {new Date().getFullYear()} {t('app.name')}
+        </p>
       </div>
 
       {/* ---------- form panel ---------- */}
@@ -179,39 +152,14 @@ export default function Login() {
               </button>
             </form>
 
-            <div className="mt-5 flex flex-col gap-2 text-center text-sm">
-              <p className="text-ink-500 dark:text-ink-400 text-xs">
-                {t('auth.forgotPassword')} {t('auth.forgotHint')}
-              </p>
-              <p className="text-ink-600 dark:text-ink-300">
-                {t('auth.applyLink')}{' '}
-                <Link to="/apply" className="text-gold-600 dark:text-gold-400 font-semibold hover:underline">
-                  {t('auth.applyNow')}
-                </Link>
-              </p>
-            </div>
-
-            {/* ---------- demo shortcuts ---------- */}
-            <div className="mt-8 pt-6 border-t border-ink-200 dark:border-ink-800">
-              <p className="text-xs font-bold uppercase tracking-wide text-ink-500 mb-3">
-                {t('auth.demoAccounts')}
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                {DEMO_ACCOUNTS.map((account) => (
-                  <button
-                    key={account.email}
-                    type="button"
-                    onClick={() => useDemo(account)}
-                    className="text-start rounded-lg border border-ink-200 dark:border-ink-800
-                               px-3 py-2 hover:border-gold-500 hover:bg-gold-50
-                               dark:hover:bg-gold-500/5 transition-colors"
-                  >
-                    <p className="text-xs font-bold">{t(`roles.${account.role}`)}</p>
-                    <p className="text-[10px] text-ink-500 truncate" dir="ltr">{account.email}</p>
-                  </button>
-                ))}
-              </div>
-            </div>
+            <p className="mt-5 text-center">
+              <Link
+                to="/forgot-password"
+                className="text-sm text-gold-600 dark:text-gold-400 font-semibold hover:underline"
+              >
+                {t('auth.forgotPassword')}
+              </Link>
+            </p>
           </div>
         </div>
       </div>

@@ -7,21 +7,12 @@ import { env } from '../config/env.js';
  * caller's branch scope on EVERY operation.
  */
 const BRANCH_SCOPED_MODELS = new Set([
+  'Barber',
   'ServiceCategory',
   'Service',
-  'BarberProfile',
-  'CommissionRule',
-  'Shift',
-  'Attendance',
-  'Customer',
-  'Appointment',
   'Invoice',
-  'Review',
   'Expense',
-  'JoinRequest',
-  'BranchMember',
   'AuditLog',
-  'Notification',
 ]);
 
 /** Operations whose `where` clause we rewrite. */
@@ -78,7 +69,7 @@ export const prisma = basePrisma.$extends({
       async $allOperations({ model, operation, args, query }) {
         const ctx = getTenantContext();
 
-        // No context (startup scripts) or explicit bypass (login / super admin
+        // No context (startup scripts) or explicit bypass (login / owner
         // cross-branch reports) => run untouched.
         if (!ctx || ctx.bypass) return query(args);
         if (!BRANCH_SCOPED_MODELS.has(model)) return query(args);
@@ -105,7 +96,6 @@ export const prisma = basePrisma.$extends({
         if (CREATE_OPS.has(operation)) {
           if (operation === 'upsert') {
             nextArgs.create = stampBranch(args?.create, branchIds);
-            // `update` half of an upsert must not move a row to another branch
             if (nextArgs.update?.branchId) delete nextArgs.update.branchId;
           } else {
             nextArgs.data = stampBranch(args?.data, branchIds);

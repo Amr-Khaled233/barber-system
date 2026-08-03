@@ -1,160 +1,69 @@
 /**
  * Permission catalogue + role mapping.
  *
- * Adding a capability = add a constant here and list it under the roles that
- * should own it. Per-user overrides live in the `user_permissions` table, so
- * exceptions never require a code change.
+ * The system has exactly two kinds of account:
+ *   OWNER   — every branch, full control, sees the money
+ *   CASHIER — one branch, writes invoices, nothing else
+ *
+ * Barbers are not accounts at all; they are records the owner manages.
  */
 export const P = {
   // Branches
-  BRANCH_VIEW_ALL: 'branch.view_all',
-  BRANCH_CREATE: 'branch.create',
-  BRANCH_UPDATE: 'branch.update',
-  BRANCH_DELETE: 'branch.delete',
-  BRANCH_SWITCH: 'branch.switch',
+  BRANCH_VIEW: 'branch.view',
+  BRANCH_MANAGE: 'branch.manage',
 
-  // Staff
-  STAFF_VIEW: 'staff.view',
-  STAFF_CREATE: 'staff.create',
-  STAFF_UPDATE: 'staff.update',
-  STAFF_DELETE: 'staff.delete',
-  STAFF_SUSPEND: 'staff.suspend',
-  STAFF_ASSIGN_MANAGER: 'staff.assign_manager',
+  // Barbers (payroll records, not logins)
+  BARBER_VIEW: 'barber.view',
+  BARBER_MANAGE: 'barber.manage',
+  BARBER_SET_RATE: 'barber.set_rate',
 
-  // Join requests
-  JOIN_VIEW: 'join.view',
-  JOIN_REVIEW: 'join.review',
+  // Cashier accounts
+  USER_VIEW: 'user.view',
+  USER_MANAGE: 'user.manage',
 
-  // Commission
-  COMMISSION_VIEW: 'commission.view',
-  COMMISSION_UPDATE: 'commission.update',
-  COMMISSION_VIEW_OWN: 'commission.view_own',
-
-  // Services
+  // Catalogue
   SERVICE_VIEW: 'service.view',
   SERVICE_MANAGE: 'service.manage',
 
-  // Scheduling
-  SHIFT_VIEW: 'shift.view',
-  SHIFT_MANAGE: 'shift.manage',
-  ATTENDANCE_VIEW: 'attendance.view',
-  ATTENDANCE_MANAGE: 'attendance.manage',
-  ATTENDANCE_SELF: 'attendance.self',
-
-  // Front desk
-  CUSTOMER_VIEW: 'customer.view',
-  CUSTOMER_MANAGE: 'customer.manage',
-  APPOINTMENT_VIEW: 'appointment.view',
-  APPOINTMENT_VIEW_OWN: 'appointment.view_own',
-  APPOINTMENT_MANAGE: 'appointment.manage',
+  // Billing
   INVOICE_VIEW: 'invoice.view',
-  INVOICE_VIEW_OWN: 'invoice.view_own',
-  INVOICE_MANAGE: 'invoice.manage',
+  INVOICE_CREATE: 'invoice.create',
+  INVOICE_REFUND: 'invoice.refund',
 
   // Money & reporting
   EXPENSE_MANAGE: 'expense.manage',
   REPORT_VIEW: 'report.view',
-  REPORT_VIEW_OWN: 'report.view_own',
-  REPORT_COMPARE_BRANCHES: 'report.compare_branches',
+  REPORT_COMMISSION: 'report.commission',
   REPORT_EXPORT: 'report.export',
 
   // System
   AUDIT_VIEW: 'audit.view',
-  REVIEW_VIEW: 'review.view',
-  REVIEW_MANAGE: 'review.manage',
 };
 
 const ALL = Object.values(P);
 
-const BARBER_PERMISSIONS = [
-  P.APPOINTMENT_VIEW_OWN,
-  P.INVOICE_VIEW_OWN,
-  P.COMMISSION_VIEW_OWN,
-  P.REPORT_VIEW_OWN,
-  P.ATTENDANCE_SELF,
+/**
+ * A cashier can do exactly one job: take money and record who did the work.
+ * They can see the branch's barbers and services because an invoice needs
+ * both — but not the rates, the totals, or anyone else's numbers.
+ */
+const CASHIER_PERMISSIONS = [
+  P.BRANCH_VIEW,
+  P.BARBER_VIEW,
   P.SERVICE_VIEW,
-  P.SHIFT_VIEW,
-  P.REVIEW_VIEW,
-];
-
-const RECEPTIONIST_PERMISSIONS = [
-  P.CUSTOMER_VIEW,
-  P.CUSTOMER_MANAGE,
-  P.APPOINTMENT_VIEW,
-  P.APPOINTMENT_MANAGE,
   P.INVOICE_VIEW,
-  P.INVOICE_MANAGE,
-  P.SERVICE_VIEW,
-  P.STAFF_VIEW,
-  P.SHIFT_VIEW,
-  P.ATTENDANCE_SELF,
-  P.REVIEW_VIEW,
+  P.INVOICE_CREATE,
 ];
-
-const MANAGER_PERMISSIONS = [
-  P.BRANCH_UPDATE,
-  P.STAFF_VIEW,
-  P.STAFF_CREATE,
-  P.STAFF_UPDATE,
-  P.STAFF_DELETE,
-  P.STAFF_SUSPEND,
-  P.STAFF_ASSIGN_MANAGER,
-  P.JOIN_VIEW,
-  P.JOIN_REVIEW,
-  P.COMMISSION_VIEW,
-  P.COMMISSION_UPDATE,
-  P.COMMISSION_VIEW_OWN,
-  P.SERVICE_VIEW,
-  P.SERVICE_MANAGE,
-  P.SHIFT_VIEW,
-  P.SHIFT_MANAGE,
-  P.ATTENDANCE_VIEW,
-  P.ATTENDANCE_MANAGE,
-  P.ATTENDANCE_SELF,
-  P.CUSTOMER_VIEW,
-  P.CUSTOMER_MANAGE,
-  P.APPOINTMENT_VIEW,
-  P.APPOINTMENT_MANAGE,
-  P.INVOICE_VIEW,
-  P.INVOICE_MANAGE,
-  P.EXPENSE_MANAGE,
-  P.REPORT_VIEW,
-  P.REPORT_EXPORT,
-  P.AUDIT_VIEW,
-  P.REVIEW_VIEW,
-  P.REVIEW_MANAGE,
-];
-
-// Deputy = manager minus the destructive / structural powers.
-const DEPUTY_PERMISSIONS = MANAGER_PERMISSIONS.filter(
-  (p) =>
-    ![
-      P.STAFF_DELETE,
-      P.STAFF_ASSIGN_MANAGER,
-      P.COMMISSION_UPDATE,
-      P.BRANCH_UPDATE,
-    ].includes(p),
-);
 
 export const ROLE_PERMISSIONS = {
-  SUPER_ADMIN: ALL,
-  BRANCH_MANAGER: MANAGER_PERMISSIONS,
-  DEPUTY_MANAGER: DEPUTY_PERMISSIONS,
-  RECEPTIONIST: RECEPTIONIST_PERMISSIONS,
-  BARBER: BARBER_PERMISSIONS,
+  OWNER: ALL,
+  CASHIER: CASHIER_PERMISSIONS,
 };
 
-/** Effective permissions = role defaults + explicit grants − explicit denies. */
-export function resolvePermissions(role, overrides = []) {
-  const set = new Set(ROLE_PERMISSIONS[role] ?? []);
-  for (const o of overrides) {
-    if (o.granted) set.add(o.permission);
-    else set.delete(o.permission);
-  }
-  return [...set];
+export function resolvePermissions(role) {
+  return [...(ROLE_PERMISSIONS[role] ?? [])];
 }
 
 export function hasPermission(user, permission) {
-  if (!user?.permissions) return false;
-  return user.permissions.includes(permission);
+  return Boolean(user?.permissions?.includes(permission));
 }

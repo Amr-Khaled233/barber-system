@@ -63,7 +63,7 @@ DATABASE_URL="<pooled url>" DIRECT_URL="<direct url>" npx prisma migrate deploy
 DATABASE_URL="<pooled url>" DIRECT_URL="<direct url>" node prisma/seed.js
 ```
 
-`migrate deploy` creates all 22 tables. The seed adds two branches — **Helwan** and **Mayo** — with staff, services, and 60 days of trading history.
+`migrate deploy` creates all 12 tables. The seed adds two branches — **Helwan** and **Mayo** — with barbers, a cashier each, services, and 60 days of trading history.
 
 The seed is idempotent: it detects an existing owner account and skips, so re-running changes nothing. To wipe everything and start over:
 
@@ -101,6 +101,11 @@ Add these **Environment Variables** (Production + Preview):
 | `JWT_REFRESH_TTL` | `7d` |
 | `NODE_ENV` | `production` |
 | `VITE_API_URL` | `/api` |
+| `APP_URL` | `https://<your-app>.vercel.app` — where password-reset links point |
+| `SMTP_HOST` | e.g. `smtp.gmail.com` (leave unset to disable sending) |
+| `SMTP_PORT` | `587` |
+| `SMTP_USER` | your sending address |
+| `SMTP_PASS` | Gmail **App Password**, not your account password |
 
 > `NODE_ENV=production` makes npm skip `devDependencies`, which is where `vite` and the `prisma` CLI live. Both services therefore install with `npm install --include=dev` — already set in `vercel.json`, nothing for you to do.
 

@@ -7,7 +7,7 @@ import { validate } from '../../middleware/validate.js';
 import { asyncHandler, notFound, forbidden } from '../../utils/errors.js';
 import { P } from '../../auth/permissions.js';
 import { recordAudit } from '../../services/audit.service.js';
-import { num } from '../../utils/helpers.js';
+import { num, dayjs } from '../../utils/helpers.js';
 
 const router = Router();
 
@@ -19,7 +19,6 @@ const branchSchema = z.object({
   addressAr: z.string().max(255).optional(),
   phone: z.string().max(30).optional(),
   city: z.string().max(80).optional(),
-  timezone: z.string().max(60).optional(),
   currency: z.string().max(10).optional(),
   openingTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   closingTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
@@ -28,18 +27,16 @@ const branchSchema = z.object({
 // ------------------------------------------------------- GET /  (list branches)
 router.get(
   '/',
+  requirePermission(P.BRANCH_VIEW),
   asyncHandler(async (req, res) => {
-    // Non-owners only ever see the branches they belong to.
-    const where = req.user.isSuperAdmin
-      ? {}
-      : { id: { in: req.user.allowedBranchIds ?? [] } };
+    // A cashier only ever sees the branch they belong to.
+    const where = req.user.isOwner ? {} : { id: { in: req.user.allowedBranchIds ?? [] } };
 
     const branches = await rawPrisma.branch.findMany({
       where,
       orderBy: { createdAt: 'asc' },
       include: {
-        manager: { select: { id: true, fullName: true, fullNameAr: true, avatarUrl: true } },
-        _count: { select: { users: true, appointments: true, services: true } },
+        _count: { select: { barbers: true, services: true, invoices: true, users: true } },
       },
     });
 
@@ -50,17 +47,15 @@ router.get(
 // ---------------------------------------------------------------- GET /:id
 router.get(
   '/:id',
+  requirePermission(P.BRANCH_VIEW),
   asyncHandler(async (req, res) => {
-    if (!req.user.isSuperAdmin && !(req.user.allowedBranchIds ?? []).includes(req.params.id)) {
+    if (!req.user.isOwner && !(req.user.allowedBranchIds ?? []).includes(req.params.id)) {
       throw forbidden('You do not have access to this branch');
     }
 
     const branch = await rawPrisma.branch.findUnique({
       where: { id: req.params.id },
-      include: {
-        manager: { select: { id: true, fullName: true, fullNameAr: true, avatarUrl: true, email: true } },
-        _count: { select: { users: true, services: true, customers: true, appointments: true } },
-      },
+      include: { _count: { select: { barbers: true, services: true, invoices: true, users: true } } },
     });
     if (!branch) throw notFound('Branch not found');
 
@@ -71,7 +66,7 @@ router.get(
 // -------------------------------------------------- POST /  (owner only)
 router.post(
   '/',
-  requirePermission(P.BRANCH_CREATE),
+  requirePermission(P.BRANCH_MANAGE),
   validate(branchSchema),
   asyncHandler(async (req, res) => {
     const branch = await rawPrisma.branch.create({
@@ -94,13 +89,9 @@ router.post(
 // ------------------------------------------------------------ PATCH /:id
 router.patch(
   '/:id',
-  requirePermission(P.BRANCH_UPDATE),
+  requirePermission(P.BRANCH_MANAGE),
   validate(branchSchema.partial()),
   asyncHandler(async (req, res) => {
-    if (!req.user.isSuperAdmin && !(req.user.allowedBranchIds ?? []).includes(req.params.id)) {
-      throw forbidden('You can only edit your own branch');
-    }
-
     const before = await rawPrisma.branch.findUnique({ where: { id: req.params.id } });
     if (!before) throw notFound('Branch not found');
 
@@ -123,72 +114,10 @@ router.patch(
   }),
 );
 
-// ----------------------------------- PATCH /:id/manager  (assign responsible)
-router.patch(
-  '/:id/manager',
-  requirePermission(P.STAFF_ASSIGN_MANAGER),
-  requireConfirmation,
-  validate(z.object({ managerId: z.string().uuid().nullable(), confirm: z.any().optional() })),
-  asyncHandler(async (req, res) => {
-    const branchId = req.params.id;
-    if (!req.user.isSuperAdmin && !(req.user.allowedBranchIds ?? []).includes(branchId)) {
-      throw forbidden('You can only manage your own branch');
-    }
-
-    const { managerId } = req.body;
-    const before = await rawPrisma.branch.findUnique({
-      where: { id: branchId },
-      select: { managerId: true },
-    });
-
-    if (managerId) {
-      const candidate = await rawPrisma.user.findFirst({
-        where: {
-          id: managerId,
-          status: 'ACTIVE',
-          OR: [{ primaryBranchId: branchId }, { memberships: { some: { branchId } } }],
-        },
-      });
-      if (!candidate) throw notFound('That employee is not part of this branch');
-
-      // Being "in charge" implies at least deputy-level authority.
-      if (!['BRANCH_MANAGER', 'DEPUTY_MANAGER', 'SUPER_ADMIN'].includes(candidate.role)) {
-        await rawPrisma.user.update({
-          where: { id: managerId },
-          data: { role: 'DEPUTY_MANAGER' },
-        });
-      }
-      await rawPrisma.branchMember.upsert({
-        where: { userId_branchId: { userId: managerId, branchId } },
-        update: { role: 'BRANCH_MANAGER' },
-        create: { userId: managerId, branchId, role: 'BRANCH_MANAGER' },
-      });
-    }
-
-    const branch = await rawPrisma.branch.update({
-      where: { id: branchId },
-      data: { managerId },
-      include: { manager: { select: { id: true, fullName: true, fullNameAr: true } } },
-    });
-
-    await recordAudit({
-      req,
-      action: 'branch.assign_manager',
-      entityType: 'Branch',
-      entityId: branchId,
-      branchId,
-      before,
-      after: { managerId },
-    });
-
-    res.json({ branch });
-  }),
-);
-
 // ------------------------------------ PATCH /:id/status (activate/deactivate)
 router.patch(
   '/:id/status',
-  requirePermission(P.BRANCH_DELETE),
+  requirePermission(P.BRANCH_MANAGE),
   requireConfirmation,
   validate(z.object({ isActive: z.boolean(), confirm: z.any().optional() })),
   asyncHandler(async (req, res) => {
@@ -213,12 +142,12 @@ router.patch(
 // ------------------------------------------------------------- DELETE /:id
 router.delete(
   '/:id',
-  requirePermission(P.BRANCH_DELETE),
+  requirePermission(P.BRANCH_MANAGE),
   requireConfirmation,
   asyncHandler(async (req, res) => {
     const branch = await rawPrisma.branch.findUnique({
       where: { id: req.params.id },
-      include: { _count: { select: { invoices: true, appointments: true } } },
+      include: { _count: { select: { invoices: true } } },
     });
     if (!branch) throw notFound('Branch not found');
 
@@ -259,29 +188,22 @@ router.delete(
 // -------------------------------- GET /:id/summary  (headline numbers)
 router.get(
   '/:id/summary',
+  requirePermission(P.REPORT_VIEW),
   asyncHandler(async (req, res) => {
     const branchId = req.params.id;
-    if (!req.user.isSuperAdmin && !(req.user.allowedBranchIds ?? []).includes(branchId)) {
+    if (!req.user.isOwner && !(req.user.allowedBranchIds ?? []).includes(branchId)) {
       throw forbidden('You do not have access to this branch');
     }
 
-    const startOfMonth = new Date();
-    startOfMonth.setDate(1);
-    startOfMonth.setHours(0, 0, 0, 0);
+    const startOfMonth = dayjs().startOf('month').toDate();
 
-    const [revenue, staffCount, pendingRequests, upcoming] = await Promise.all([
+    const [revenue, barberCount] = await Promise.all([
       prisma.invoice.aggregate({
         where: { branchId, status: 'PAID', paidAt: { gte: startOfMonth } },
         _sum: { total: true, commissionTotal: true },
         _count: true,
       }),
-      rawPrisma.user.count({
-        where: { status: 'ACTIVE', OR: [{ primaryBranchId: branchId }, { memberships: { some: { branchId } } }] },
-      }),
-      prisma.joinRequest.count({ where: { branchId, status: 'PENDING' } }),
-      prisma.appointment.count({
-        where: { branchId, startAt: { gte: new Date() }, status: { in: ['PENDING', 'CONFIRMED'] } },
-      }),
+      rawPrisma.barber.count({ where: { branchId, isActive: true } }),
     ]);
 
     res.json({
@@ -289,9 +211,7 @@ router.get(
         monthRevenue: num(revenue._sum.total),
         monthCommission: num(revenue._sum.commissionTotal),
         monthInvoices: revenue._count,
-        staffCount,
-        pendingRequests,
-        upcomingAppointments: upcoming,
+        barberCount,
       },
     });
   }),

@@ -115,12 +115,12 @@ router.delete(
   asyncHandler(async (req, res) => {
     const before = await prisma.service.findFirst({
       where: { id: req.params.id },
-      include: { _count: { select: { invoiceItems: true, appointments: true } } },
+      include: { _count: { select: { invoiceItems: true } } },
     });
     if (!before) throw notFound('Service not found in your branch');
 
     // Keep historical invoices intact — deactivate instead of deleting.
-    if (before._count.invoiceItems > 0 || before._count.appointments > 0) {
+    if (before._count.invoiceItems > 0) {
       const service = await prisma.service.update({
         where: { id: before.id },
         data: { isActive: false },

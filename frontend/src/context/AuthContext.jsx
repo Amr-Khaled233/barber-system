@@ -62,11 +62,9 @@ export function AuthProvider({ children }) {
       setBranches(data.branches ?? []);
       applyPreferences(data.user);
 
-      // An owner starts on "all branches"; everyone else lands on theirs.
+      // The owner starts on "all branches"; a cashier lands on theirs.
       const initialBranch =
-        data.user.role === 'SUPER_ADMIN'
-          ? 'all'
-          : data.user.primaryBranchId ?? data.branches?.[0]?.id ?? 'all';
+        data.user.role === 'OWNER' ? 'all' : data.user.branchId ?? data.branches?.[0]?.id ?? 'all';
       localStorage.setItem(BRANCH_KEY, initialBranch);
       setActiveBranchIdState(initialBranch);
 
@@ -115,7 +113,7 @@ export function AuthProvider({ children }) {
       activeBranch: branches.find((b) => b.id === activeBranchId) ?? null,
       loading,
       isAuthenticated: Boolean(user),
-      isSuperAdmin: user?.role === 'SUPER_ADMIN',
+      isOwner: user?.role === 'OWNER',
       login,
       logout,
       can,

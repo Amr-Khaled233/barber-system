@@ -13,13 +13,10 @@ import { errorHandler, notFoundHandler } from './middleware/error.js';
 
 import authRoutes from './modules/auth/auth.routes.js';
 import branchRoutes from './modules/branches/branch.routes.js';
-import staffRoutes from './modules/staff/staff.routes.js';
-import joinRequestRoutes from './modules/join-requests/joinRequest.routes.js';
+import barberRoutes from './modules/barbers/barber.routes.js';
+import userRoutes from './modules/users/user.routes.js';
 import serviceRoutes from './modules/services/service.routes.js';
-import customerRoutes from './modules/customers/customer.routes.js';
-import appointmentRoutes from './modules/appointments/appointment.routes.js';
 import invoiceRoutes from './modules/invoices/invoice.routes.js';
-import scheduleRoutes from './modules/schedule/schedule.routes.js';
 import reportRoutes from './modules/reports/report.routes.js';
 import dashboardRoutes from './modules/dashboard/dashboard.routes.js';
 import systemRoutes from './modules/system/system.routes.js';
@@ -87,13 +84,10 @@ export function createApp() {
 
   app.use('/api/dashboard', ...secured, dashboardRoutes);
   app.use('/api/branches', ...secured, branchRoutes);
-  app.use('/api/staff', ...secured, staffRoutes);
-  app.use('/api/join-requests', ...secured, joinRequestRoutes);
+  app.use('/api/barbers', ...secured, barberRoutes);
+  app.use('/api/users', ...secured, userRoutes);
   app.use('/api/services', ...secured, serviceRoutes);
-  app.use('/api/customers', ...secured, customerRoutes);
-  app.use('/api/appointments', ...secured, appointmentRoutes);
   app.use('/api/invoices', ...secured, invoiceRoutes);
-  app.use('/api/schedule', ...secured, scheduleRoutes);
   app.use('/api/reports', ...secured, reportRoutes);
   app.use('/api/system', ...secured, systemRoutes);
 

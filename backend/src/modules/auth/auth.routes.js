@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import crypto from 'node:crypto';
 import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
 
@@ -15,10 +16,10 @@ import {
 import { resolvePermissions } from '../../auth/permissions.js';
 import { authenticate } from '../../middleware/authenticate.js';
 import { validate } from '../../middleware/validate.js';
-import { asyncHandler, unauthorized, badRequest, conflict } from '../../utils/errors.js';
+import { asyncHandler, unauthorized, badRequest } from '../../utils/errors.js';
 import { env } from '../../config/env.js';
 import { recordAudit } from '../../services/audit.service.js';
-import { notifyMany, branchManagerIds } from '../../services/notification.service.js';
+import { sendPasswordResetEmail, mailerEnabled } from '../../services/mailer.js';
 
 const router = Router();
 
@@ -27,22 +28,17 @@ const loginLimiter = rateLimit({
   max: env.isProd ? 20 : 1000,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: { code: 'RATE_LIMITED', message: 'Too many login attempts. Try again later.' } },
+  message: { error: { code: 'RATE_LIMITED', message: 'Too many attempts. Try again later.' } },
 });
 
-const loginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(1),
-});
-
-const applySchema = z.object({
-  branchId: z.string().uuid(),
-  fullName: z.string().min(3).max(120),
-  email: z.string().email(),
-  phone: z.string().min(6).max(30).optional(),
-  password: z.string().min(8).max(72),
-  yearsExp: z.coerce.number().int().min(0).max(60).optional(),
-  message: z.string().max(500).optional(),
+const resetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.isProd ? 5 : 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: { code: 'RATE_LIMITED', message: 'Too many reset requests. Try again later.' },
+  },
 });
 
 function publicUser(user) {
@@ -52,12 +48,11 @@ function publicUser(user) {
     fullName: user.fullName,
     fullNameAr: user.fullNameAr,
     phone: user.phone,
-    avatarUrl: user.avatarUrl,
     role: user.role,
     status: user.status,
     language: user.language,
     theme: user.theme,
-    primaryBranchId: user.primaryBranchId,
+    branchId: user.branchId,
   };
 }
 
@@ -78,67 +73,49 @@ async function issueSession(user, req) {
   return { accessToken, refreshToken };
 }
 
+async function branchesFor(user) {
+  if (user.role === 'OWNER') {
+    return rawPrisma.branch.findMany({
+      where: { isActive: true },
+      select: { id: true, name: true, nameAr: true, code: true, currency: true },
+      orderBy: { name: 'asc' },
+    });
+  }
+  if (!user.branchId) return [];
+  const branch = await rawPrisma.branch.findUnique({
+    where: { id: user.branchId },
+    select: { id: true, name: true, nameAr: true, code: true, currency: true },
+  });
+  return branch ? [branch] : [];
+}
+
 // ---------------------------------------------------------------- POST /login
 router.post(
   '/login',
   loginLimiter,
-  validate(loginSchema),
+  validate(z.object({ email: z.string().email(), password: z.string().min(1) })),
   asyncHandler(async (req, res) => {
     const { email, password } = req.body;
 
     const user = await runUnscoped(() =>
-      rawPrisma.user.findUnique({
-        where: { email: email.toLowerCase() },
-        include: {
-          memberships: { include: { branch: { select: { id: true, name: true, nameAr: true, code: true } } } },
-          extraPermissions: true,
-          primaryBranch: { select: { id: true, name: true, nameAr: true, code: true, currency: true } },
-        },
-      }),
+      rawPrisma.user.findUnique({ where: { email: email.toLowerCase() } }),
     );
 
-    // Constant-ish response regardless of which half failed.
     const ok = user && (await bcrypt.compare(password, user.passwordHash));
     if (!ok) throw unauthorized('Incorrect email or password');
 
-    if (user.status === 'PENDING') {
-      throw unauthorized('Your join request is still awaiting approval by the branch manager');
-    }
     if (user.status === 'SUSPENDED') throw unauthorized('Your account has been suspended');
     if (user.status === 'ARCHIVED') throw unauthorized('This account is no longer active');
 
     const { accessToken, refreshToken } = await issueSession(user, req);
     await rawPrisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
 
-    const branches = user.role === 'SUPER_ADMIN'
-      ? await rawPrisma.branch.findMany({
-          where: { isActive: true },
-          select: { id: true, name: true, nameAr: true, code: true, currency: true },
-          orderBy: { name: 'asc' },
-        })
-      : [
-          ...new Map(
-            [
-              ...(user.primaryBranch ? [user.primaryBranch] : []),
-              ...user.memberships.map((m) => m.branch),
-            ].map((b) => [b.id, b]),
-          ).values(),
-        ];
-
-    await recordAudit({
-      req: { ...req, user: { id: user.id, fullName: user.fullName } },
-      action: 'auth.login',
-      entityType: 'User',
-      entityId: user.id,
-      branchId: user.primaryBranchId,
-    });
-
     res.json({
       accessToken,
       refreshToken,
       user: publicUser(user),
-      permissions: resolvePermissions(user.role, user.extraPermissions),
-      branches,
+      permissions: resolvePermissions(user.role),
+      branches: await branchesFor(user),
     });
   }),
 );
@@ -198,169 +175,172 @@ router.get(
   '/me',
   authenticate,
   asyncHandler(async (req, res) => {
-    const branches = req.user.isSuperAdmin
-      ? await rawPrisma.branch.findMany({
-          where: { isActive: true },
-          select: { id: true, name: true, nameAr: true, code: true, currency: true },
-          orderBy: { name: 'asc' },
-        })
-      : await rawPrisma.branch.findMany({
-          where: { id: { in: req.user.allowedBranchIds ?? [] } },
-          select: { id: true, name: true, nameAr: true, code: true, currency: true },
-          orderBy: { name: 'asc' },
-        });
-
+    const user = await rawPrisma.user.findUnique({ where: { id: req.user.id } });
     res.json({
-      user: {
-        id: req.user.id,
-        email: req.user.email,
-        fullName: req.user.fullName,
-        fullNameAr: req.user.fullNameAr,
-        avatarUrl: req.user.avatarUrl,
-        role: req.user.role,
-        status: req.user.status,
-        language: req.user.language,
-        theme: req.user.theme,
-        primaryBranchId: req.user.primaryBranchId,
-      },
+      user: publicUser(user),
       permissions: req.user.permissions,
-      branches,
+      branches: await branchesFor(user),
     });
   }),
 );
 
 // ------------------------------------------------------- PATCH /me/preferences
-const prefsSchema = z.object({
-  language: z.enum(['ar', 'en']).optional(),
-  theme: z.enum(['light', 'dark', 'system']).optional(),
-  fullName: z.string().min(3).max(120).optional(),
-  fullNameAr: z.string().min(2).max(120).optional(),
-  phone: z.string().min(6).max(30).optional(),
-  avatarUrl: z.string().url().max(500).optional().or(z.literal('')),
-});
-
 router.patch(
   '/me/preferences',
   authenticate,
-  validate(prefsSchema),
+  validate(
+    z.object({
+      language: z.enum(['ar', 'en']).optional(),
+      theme: z.enum(['light', 'dark', 'system']).optional(),
+      fullName: z.string().min(3).max(120).optional(),
+      fullNameAr: z.string().min(2).max(120).optional(),
+      phone: z.string().min(6).max(30).optional(),
+    }),
+  ),
   asyncHandler(async (req, res) => {
-    const updated = await rawPrisma.user.update({
-      where: { id: req.user.id },
-      data: req.body,
-    });
+    const updated = await rawPrisma.user.update({ where: { id: req.user.id }, data: req.body });
     res.json({ user: publicUser(updated) });
   }),
 );
 
-// ------------------------------------------------------ PATCH /me/password
-const passwordSchema = z.object({
-  currentPassword: z.string().min(1),
-  newPassword: z.string().min(8).max(72),
-});
+// ========================================================= PASSWORD RESET
 
-router.patch(
-  '/me/password',
-  authenticate,
-  validate(passwordSchema),
-  asyncHandler(async (req, res) => {
-    const user = await rawPrisma.user.findUnique({ where: { id: req.user.id } });
-    const ok = await bcrypt.compare(req.body.currentPassword, user.passwordHash);
-    if (!ok) throw badRequest('Current password is incorrect');
-
-    await rawPrisma.user.update({
-      where: { id: user.id },
-      data: { passwordHash: await bcrypt.hash(req.body.newPassword, 10) },
-    });
-    // Force re-login everywhere else.
-    await rawPrisma.refreshToken.updateMany({
-      where: { userId: user.id, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
-
-    await recordAudit({ req, action: 'auth.password_change', entityType: 'User', entityId: user.id });
-    res.json({ success: true });
-  }),
-);
-
-// ------------------------------------------- POST /apply  (barber self-signup)
+/**
+ * Requesting a link always reports success, whether or not the address is
+ * registered — otherwise this endpoint becomes a way to discover who has an
+ * account.
+ */
 router.post(
-  '/apply',
-  loginLimiter,
-  validate(applySchema),
+  '/forgot-password',
+  resetLimiter,
+  validate(z.object({ email: z.string().email() })),
   asyncHandler(async (req, res) => {
-    const { branchId, fullName, email, phone, password, yearsExp, message } = req.body;
-    const normalizedEmail = email.toLowerCase();
+    const email = req.body.email.toLowerCase();
+    const ttl = env.passwordReset.ttlMinutes;
 
-    const result = await runUnscoped(async () => {
-      const branch = await rawPrisma.branch.findFirst({
-        where: { id: branchId, isActive: true },
-        select: { id: true, name: true, nameAr: true },
-      });
-      if (!branch) throw badRequest('This branch is not accepting applications');
+    const user = await runUnscoped(() => rawPrisma.user.findUnique({ where: { email } }));
 
-      const existing = await rawPrisma.user.findUnique({ where: { email: normalizedEmail } });
-      if (existing) throw conflict('An account with this email already exists');
-
-      // Create the account in PENDING state — it cannot log in until approved.
-      const user = await rawPrisma.user.create({
-        data: {
-          email: normalizedEmail,
-          passwordHash: await bcrypt.hash(password, 10),
-          fullName,
-          phone,
-          role: 'BARBER',
-          status: 'PENDING',
-          primaryBranchId: branch.id,
-        },
+    if (user && user.status === 'ACTIVE') {
+      // Any earlier unused link stops working the moment a new one is issued.
+      await rawPrisma.passwordResetToken.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: new Date() },
       });
 
-      const request = await rawPrisma.joinRequest.create({
+      const token = crypto.randomBytes(32).toString('hex');
+      await rawPrisma.passwordResetToken.create({
         data: {
-          branchId: branch.id,
-          fullName,
-          email: normalizedEmail,
-          phone,
-          yearsExp: yearsExp ?? 0,
-          message,
           userId: user.id,
-          status: 'PENDING',
+          tokenHash: hashToken(token),
+          expiresAt: new Date(Date.now() + ttl * 60_000),
+          ip: req.ip,
         },
       });
 
-      const managers = await branchManagerIds(branch.id);
-      await notifyMany(managers, {
-        branchId: branch.id,
-        type: 'JOIN_REQUEST',
-        titleEn: 'New join request',
-        titleAr: 'طلب انضمام جديد',
-        bodyEn: `${fullName} applied to join ${branch.name}`,
-        bodyAr: `${fullName} قدّم طلب انضمام لفرع ${branch.nameAr}`,
-        link: '/join-requests',
+      const resetUrl = `${env.appUrl}/reset-password?token=${token}`;
+
+      try {
+        await sendPasswordResetEmail({
+          to: user.email,
+          fullName: user.fullName,
+          resetUrl,
+          expiresInMinutes: ttl,
+        });
+      } catch (err) {
+        console.error('[auth] failed to send reset email:', err.message);
+      }
+
+      await recordAudit({
+        req: { ...req, user: { id: user.id, fullName: user.fullName } },
+        action: 'auth.forgot_password',
+        entityType: 'User',
+        entityId: user.id,
       });
+    }
 
-      return request;
-    });
-
-    res.status(201).json({
+    res.json({
       success: true,
-      requestId: result.id,
-      message: 'Your application was submitted and is awaiting manager approval',
+      message: 'If that email is registered, a reset link is on its way.',
+      // Local development has no inbox; say so rather than leaving the user
+      // waiting for a mail that was only ever printed to the server log.
+      emailDelivery: mailerEnabled ? 'sent' : 'console',
     });
   }),
 );
 
-// ------------------------------- GET /public/branches  (for the apply screen)
-router.get(
-  '/public/branches',
-  asyncHandler(async (_req, res) => {
-    const branches = await runUnscoped(() =>
-      rawPrisma.branch.findMany({
-        where: { isActive: true },
-        select: { id: true, name: true, nameAr: true, city: true, code: true },
-        orderBy: { name: 'asc' },
+router.post(
+  '/reset-password',
+  resetLimiter,
+  validate(
+    z.object({
+      token: z.string().min(20),
+      newPassword: z.string().min(8).max(72),
+    }),
+  ),
+  asyncHandler(async (req, res) => {
+    const { token, newPassword } = req.body;
+
+    const record = await runUnscoped(() =>
+      rawPrisma.passwordResetToken.findUnique({
+        where: { tokenHash: hashToken(token) },
+        include: { user: true },
       }),
     );
-    res.json({ branches });
+
+    if (!record || record.usedAt || record.expiresAt < new Date()) {
+      throw badRequest('This reset link is invalid or has expired. Request a new one.');
+    }
+    if (record.user.status !== 'ACTIVE') throw badRequest('This account is not active');
+
+    await rawPrisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: record.userId },
+        data: { passwordHash: await bcrypt.hash(newPassword, 10) },
+      });
+      await tx.passwordResetToken.update({
+        where: { id: record.id },
+        data: { usedAt: new Date() },
+      });
+      // Changing the password signs every existing session out.
+      await tx.refreshToken.updateMany({
+        where: { userId: record.userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    });
+
+    await recordAudit({
+      req: { ...req, user: { id: record.userId, fullName: record.user.fullName } },
+      action: 'auth.reset_password',
+      entityType: 'User',
+      entityId: record.userId,
+    });
+
+    res.json({ success: true, message: 'Password updated. You can sign in now.' });
+  }),
+);
+
+/** Check a link before showing the form, so an expired one fails early. */
+router.get(
+  '/reset-password/:token',
+  asyncHandler(async (req, res) => {
+    const record = await runUnscoped(() =>
+      rawPrisma.passwordResetToken.findUnique({
+        where: { tokenHash: hashToken(req.params.token) },
+        include: { user: { select: { email: true, fullName: true, status: true } } },
+      }),
+    );
+
+    const valid =
+      Boolean(record) &&
+      !record.usedAt &&
+      record.expiresAt >= new Date() &&
+      record.user.status === 'ACTIVE';
+
+    res.json({
+      valid,
+      // Enough to reassure the right person, not enough to enumerate accounts.
+      email: valid ? record.user.email.replace(/^(.{2}).*(@.*)$/, '$1•••$2') : undefined,
+    });
   }),
 );
 

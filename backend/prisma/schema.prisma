@@ -1,10 +1,16 @@
 // =====================================================================
-//  Barber System — Multi-branch (multi-tenant) data model
+//  Barber System — Multi-branch billing & commission tracking
+//
+//  SCOPE:
+//  Two kinds of people have logins — the Owner (all branches) and
+//  Cashiers (one branch each). Barbers are NOT users: they are records
+//  the Owner creates, each with a commission rate, that a cashier picks
+//  from when writing an invoice.
 //
 //  ISOLATION RULE:
 //  Every operational table carries `branchId`. A Prisma client extension
 //  (src/db/prisma.js) injects a branch filter into EVERY query based on
-//  the authenticated user's allowed branches. Nothing can leak across
+//  the authenticated user's branch scope, so data cannot leak across
 //  branches even if a route forgets to filter.
 // =====================================================================
 
@@ -17,52 +23,28 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  // Pooled connection — what the application uses at runtime. On serverless
-  // this should be a pgbouncer/pooler URL, otherwise concurrent invocations
-  // exhaust the database's connection limit.
+  // Pooled connection — what the application uses at runtime.
   url      = env("DATABASE_URL")
-  // Unpooled connection — migrations and introspection cannot run through a
-  // transaction pooler. Locally and in Docker this is simply the same value.
+  // Unpooled connection — migrations cannot run through a transaction pooler.
   directUrl = env("DIRECT_URL")
 }
 
 // ---------------------------------------------------------------- enums
 
 enum Role {
-  SUPER_ADMIN // Owner — sees every branch
-  BRANCH_MANAGER // Manages one or more branches
-  DEPUTY_MANAGER // Assistant to a branch manager
-  BARBER // Employee
-  RECEPTIONIST // Bookings + invoices only
+  OWNER // Sees and manages every branch
+  CASHIER // Writes invoices for a single branch
 }
 
 enum UserStatus {
-  PENDING // Applied, awaiting manager approval
   ACTIVE
-  SUSPENDED // Temporarily disabled
-  ARCHIVED // Soft-deleted
-}
-
-enum JoinRequestStatus {
-  PENDING
-  APPROVED
-  REJECTED
-}
-
-enum AppointmentStatus {
-  PENDING
-  CONFIRMED
-  IN_PROGRESS
-  COMPLETED
-  CANCELLED
-  NO_SHOW
+  SUSPENDED
+  ARCHIVED
 }
 
 enum InvoiceStatus {
-  DRAFT
   PAID
   REFUNDED
-  VOID
 }
 
 enum PaymentMethod {
@@ -70,25 +52,6 @@ enum PaymentMethod {
   CARD
   TRANSFER
   WALLET
-}
-
-enum AttendanceStatus {
-  PRESENT
-  LATE
-  ABSENT
-  ON_LEAVE
-}
-
-enum NotificationType {
-  NEW_APPOINTMENT
-  APPOINTMENT_CANCELLED
-  JOIN_REQUEST
-  JOIN_APPROVED
-  JOIN_REJECTED
-  COMMISSION_CHANGED
-  ATTENDANCE_ALERT
-  NEW_REVIEW
-  SYSTEM
 }
 
 enum Language {
@@ -107,40 +70,26 @@ enum Theme {
 model Branch {
   id        String  @id @default(uuid())
   code      String  @unique // short human code e.g. "HELWAN"
-  name      String // English name
-  nameAr    String // Arabic name
+  name      String
+  nameAr    String
   address   String?
   addressAr String?
   phone     String?
   city      String?
-  timezone  String  @default("Africa/Cairo")
   currency  String  @default("EGP")
 
-  openingTime String @default("10:00") // HH:mm
+  openingTime String @default("10:00")
   closingTime String @default("23:00")
 
   isActive Boolean @default(true)
 
-  // The user currently responsible for the branch (manager in charge)
-  managerId String?
-  manager   User?   @relation("BranchManagerInCharge", fields: [managerId], references: [id], onDelete: SetNull)
-
-  users           User[]           @relation("UserPrimaryBranch")
-  memberships     BranchMember[]
-  joinRequests    JoinRequest[]
+  users           User[]
+  barbers         Barber[]
   services        Service[]
   serviceCategory ServiceCategory[]
-  barberProfiles  BarberProfile[]
-  commissionRules CommissionRule[]
-  shifts          Shift[]
-  attendances     Attendance[]
-  customers       Customer[]
-  appointments    Appointment[]
   invoices        Invoice[]
-  reviews         Review[]
-  auditLogs       AuditLog[]
-  notifications   Notification[]
   expenses        Expense[]
+  auditLogs       AuditLog[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -151,6 +100,7 @@ model Branch {
 
 // ---------------------------------------------------------------- identity
 
+/// Only Owners and Cashiers have accounts. Barbers do not.
 model User {
   id           String @id @default(uuid())
   email        String @unique
@@ -159,89 +109,36 @@ model User {
   fullName   String
   fullNameAr String?
   phone      String?
-  avatarUrl  String?
 
-  role   Role       @default(BARBER)
-  status UserStatus @default(PENDING)
+  role   Role       @default(CASHIER)
+  status UserStatus @default(ACTIVE)
 
-  // Primary branch. SUPER_ADMIN has none (global scope).
-  primaryBranchId String?
-  primaryBranch   Branch? @relation("UserPrimaryBranch", fields: [primaryBranchId], references: [id], onDelete: SetNull)
+  // Cashiers belong to exactly one branch. The Owner has none (global scope).
+  branchId String?
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
 
-  // Preferences persisted per user
   language Language @default(ar)
   theme    Theme    @default(dark)
 
   lastLoginAt DateTime?
 
-  memberships     BranchMember[]
-  barberProfile   BarberProfile?
-  extraPermissions UserPermission[]
   refreshTokens   RefreshToken[]
-
-  managedBranches Branch[] @relation("BranchManagerInCharge")
-
-  reviewedJoinRequests JoinRequest[]    @relation("JoinRequestReviewer")
-  joinRequest          JoinRequest?     @relation("JoinRequestUser")
-  commissionRules      CommissionRule[] @relation("CommissionRuleBarber")
-  createdCommissions   CommissionRule[] @relation("CommissionRuleAuthor")
-  shifts               Shift[]
-  attendances          Attendance[]
-  barberAppointments   Appointment[]    @relation("AppointmentBarber")
-  createdAppointments  Appointment[]    @relation("AppointmentCreator")
-  barberInvoices       Invoice[]        @relation("InvoiceBarber")
-  createdInvoices      Invoice[]        @relation("InvoiceCreator")
-  invoiceItems         InvoiceItem[]
-  reviews              Review[]
-  auditLogs            AuditLog[]
-  notifications        Notification[]
-  expenses             Expense[]
+  resetTokens     PasswordResetToken[]
+  createdInvoices Invoice[]            @relation("InvoiceCreator")
+  expenses        Expense[]
+  auditLogs       AuditLog[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([primaryBranchId, role])
-  @@index([status])
+  @@index([branchId, role])
   @@map("users")
 }
 
-// A user can belong to several branches (mainly managers / super admin).
-model BranchMember {
-  id       String @id @default(uuid())
-  userId   String
-  branchId String
-  role     Role
-
-  isPrimary Boolean @default(false)
-
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
-
-  createdAt DateTime @default(now())
-
-  @@unique([userId, branchId])
-  @@index([branchId])
-  @@map("branch_members")
-}
-
-// Fine-grained per-user permission overrides (extensible RBAC).
-model UserPermission {
-  id         String  @id @default(uuid())
-  userId     String
-  permission String // e.g. "reports.export"
-  granted    Boolean @default(true) // false = explicit deny
-  branchId   String? // null = applies everywhere the user can reach
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, permission, branchId])
-  @@map("user_permissions")
-}
-
 model RefreshToken {
-  id        String   @id @default(uuid())
+  id        String    @id @default(uuid())
   userId    String
-  tokenHash String   @unique
+  tokenHash String    @unique
   expiresAt DateTime
   revokedAt DateTime?
   userAgent String?
@@ -255,46 +152,85 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
-// ---------------------------------------------------------------- hiring
+/// Password reset links. Only the hash is stored, so a database leak cannot
+/// be used to take over an account, and each token is single-use.
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  ip        String?
 
-model JoinRequest {
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+// ---------------------------------------------------------------- barbers
+
+/// A barber is a payroll record, not a login. The Owner creates them and
+/// sets the commission rate; cashiers select one when writing an invoice.
+model Barber {
   id       String @id @default(uuid())
   branchId String
 
-  fullName String
-  email    String
-  phone    String?
-  message  String?
-  yearsExp Int?    @default(0)
+  fullName   String
+  fullNameAr String?
+  phone      String?
+  color      String? // chip colour in the UI
 
-  status JoinRequestStatus @default(PENDING)
+  /// Percentage of each sale this barber keeps (0-100).
+  commissionPercent Decimal @default(40) @db.Decimal(5, 2)
 
-  // Set once a user account is created/linked for the applicant
-  userId String? @unique
+  isActive Boolean  @default(true)
+  hiredAt  DateTime @default(now())
+  note     String?
 
-  reviewedById String?
-  reviewedAt   DateTime?
-  rejectReason String?
-
-  branch     Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  user       User?  @relation("JoinRequestUser", fields: [userId], references: [id], onDelete: SetNull)
-  reviewedBy User?  @relation("JoinRequestReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  branch       Branch                @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  invoices     Invoice[]
+  invoiceItems InvoiceItem[]
+  rateHistory  BarberRateHistory[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([branchId, status])
-  @@map("join_requests")
+  @@unique([branchId, fullName])
+  @@index([branchId, isActive])
+  @@map("barbers")
+}
+
+/// Every commission change is appended here, so a rate is never silently
+/// rewritten and past payroll stays explainable.
+model BarberRateHistory {
+  id       String @id @default(uuid())
+  barberId String
+
+  percent       Decimal   @db.Decimal(5, 2)
+  effectiveFrom DateTime  @default(now())
+  effectiveTo   DateTime? // null = currently active
+  note          String?
+  changedByName String?
+
+  barber Barber @relation(fields: [barberId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([barberId, effectiveTo])
+  @@map("barber_rate_history")
 }
 
 // ---------------------------------------------------------------- catalog
 
 model ServiceCategory {
-  id       String @id @default(uuid())
-  branchId String
-  name     String
-  nameAr   String
-  sortOrder Int   @default(0)
+  id        String @id @default(uuid())
+  branchId  String
+  name      String
+  nameAr    String
+  sortOrder Int    @default(0)
 
   branch   Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
   services Service[]
@@ -314,17 +250,14 @@ model Service {
   description String?
   price       Decimal @db.Decimal(10, 2)
   durationMin Int     @default(30)
-  color       String? // used in the calendar UI
+  color       String?
   isActive    Boolean @default(true)
 
   categoryId String?
 
-  branch          Branch               @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  category        ServiceCategory?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  commissionRules CommissionRule[]
-  specialists     BarberSpecialty[]
-  appointments    AppointmentService[]
-  invoiceItems    InvoiceItem[]
+  branch       Branch           @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  category     ServiceCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  invoiceItems InvoiceItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -334,217 +267,39 @@ model Service {
   @@map("services")
 }
 
-// ---------------------------------------------------------------- staff
-
-model BarberProfile {
-  id       String @id @default(uuid())
-  userId   String @unique
-  branchId String
-
-  bio        String?
-  bioAr      String?
-  hiredAt    DateTime @default(now())
-  ratingAvg  Float    @default(0)
-  ratingCount Int     @default(0)
-
-  // Fallback commission when no specific rule matches (percent 0-100)
-  defaultCommission Decimal @default(40) @db.Decimal(5, 2)
-
-  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  branch      Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  specialties BarberSpecialty[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([branchId])
-  @@map("barber_profiles")
-}
-
-model BarberSpecialty {
-  id              String @id @default(uuid())
-  barberProfileId String
-  serviceId       String
-
-  barberProfile BarberProfile @relation(fields: [barberProfileId], references: [id], onDelete: Cascade)
-  service       Service       @relation(fields: [serviceId], references: [id], onDelete: Cascade)
-
-  @@unique([barberProfileId, serviceId])
-  @@map("barber_specialties")
-}
-
-// Commission rules — per barber, optionally per service.
-// A NULL serviceId means "all services" (the barber's base rate).
-// History is preserved: closing a rule sets effectiveTo instead of deleting.
-model CommissionRule {
-  id       String @id @default(uuid())
-  branchId String
-  barberId String
-
-  serviceId String? // null => applies to every service
-  percent   Decimal @db.Decimal(5, 2)
-
-  effectiveFrom DateTime  @default(now())
-  effectiveTo   DateTime? // null => currently active
-  note          String?
-
-  createdById String?
-
-  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  barber    User     @relation("CommissionRuleBarber", fields: [barberId], references: [id], onDelete: Cascade)
-  service   Service? @relation(fields: [serviceId], references: [id], onDelete: Cascade)
-  createdBy User?    @relation("CommissionRuleAuthor", fields: [createdById], references: [id], onDelete: SetNull)
-
-  createdAt DateTime @default(now())
-
-  @@index([branchId, barberId, effectiveTo])
-  @@map("commission_rules")
-}
-
-model Shift {
-  id       String @id @default(uuid())
-  branchId String
-  userId   String
-
-  dayOfWeek Int // 0 = Sunday ... 6 = Saturday
-  startTime String // "10:00"
-  endTime   String // "18:00"
-  isActive  Boolean @default(true)
-
-  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  createdAt DateTime @default(now())
-
-  @@unique([userId, dayOfWeek, startTime])
-  @@index([branchId, userId])
-  @@map("shifts")
-}
-
-model Attendance {
-  id       String @id @default(uuid())
-  branchId String
-  userId   String
-
-  workDate  DateTime // date only (midnight UTC)
-  checkIn   DateTime?
-  checkOut  DateTime?
-  status    AttendanceStatus @default(PRESENT)
-  minutesLate Int            @default(0)
-  note      String?
-
-  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([userId, workDate])
-  @@index([branchId, workDate])
-  @@map("attendances")
-}
-
-// ---------------------------------------------------------------- operations
-
-model Customer {
-  id       String @id @default(uuid())
-  branchId String
-
-  fullName String
-  phone    String
-  email    String?
-  notes    String?
-  visits   Int     @default(0)
-
-  branch       Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  appointments Appointment[]
-  invoices     Invoice[]
-  reviews      Review[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([branchId, phone])
-  @@index([branchId])
-  @@map("customers")
-}
-
-model Appointment {
-  id       String @id @default(uuid())
-  branchId String
-
-  customerId String
-  barberId   String
-
-  startAt DateTime
-  endAt   DateTime
-  status  AppointmentStatus @default(PENDING)
-  notes   String?
-
-  createdById String?
-
-  branch    Branch               @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  customer  Customer             @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  barber    User                 @relation("AppointmentBarber", fields: [barberId], references: [id], onDelete: Cascade)
-  createdBy User?                @relation("AppointmentCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  services  AppointmentService[]
-  invoice   Invoice?
-  review    Review?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([branchId, startAt])
-  @@index([branchId, barberId, startAt])
-  @@index([branchId, status])
-  @@map("appointments")
-}
-
-model AppointmentService {
-  id            String @id @default(uuid())
-  appointmentId String
-  serviceId     String
-
-  price       Decimal @db.Decimal(10, 2)
-  durationMin Int
-
-  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
-  service     Service     @relation(fields: [serviceId], references: [id], onDelete: Cascade)
-
-  @@unique([appointmentId, serviceId])
-  @@map("appointment_services")
-}
+// ---------------------------------------------------------------- billing
 
 model Invoice {
   id            String @id @default(uuid())
   branchId      String
   invoiceNumber String
 
-  appointmentId String? @unique
-  customerId    String?
-  barberId      String
+  /// The barber credited with the sale. Lines may override it.
+  barberId String
+
+  // Customers are not a managed entity — just what the cashier types.
+  customerName  String?
+  customerPhone String?
 
   subtotal Decimal @db.Decimal(10, 2)
   discount Decimal @default(0) @db.Decimal(10, 2)
-  tax      Decimal @default(0) @db.Decimal(10, 2)
   total    Decimal @db.Decimal(10, 2)
 
-  // Snapshot of what the shop and the barber earn on this invoice
+  /// Snapshot of the split at the moment of sale.
   commissionTotal Decimal @default(0) @db.Decimal(10, 2)
   shopTotal       Decimal @default(0) @db.Decimal(10, 2)
 
   paymentMethod PaymentMethod @default(CASH)
   status        InvoiceStatus @default(PAID)
   paidAt        DateTime      @default(now())
+  note          String?
 
   createdById String?
 
-  branch      Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  appointment Appointment?  @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
-  customer    Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  barber      User          @relation("InvoiceBarber", fields: [barberId], references: [id], onDelete: Cascade)
-  createdBy   User?         @relation("InvoiceCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  items       InvoiceItem[]
+  branch    Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  barber    Barber        @relation(fields: [barberId], references: [id], onDelete: Restrict)
+  createdBy User?         @relation("InvoiceCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  items     InvoiceItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -556,58 +311,41 @@ model Invoice {
 }
 
 model InvoiceItem {
-  id        String @id @default(uuid())
+  id        String  @id @default(uuid())
   invoiceId String
   serviceId String?
-  barberId  String
 
-  name     String // snapshot of the service name at sale time
-  nameAr   String?
+  /// Which barber performed this specific line.
+  barberId String
+
+  name      String // snapshot of the service name at sale time
+  nameAr    String?
   unitPrice Decimal @db.Decimal(10, 2)
   quantity  Int     @default(1)
   lineTotal Decimal @db.Decimal(10, 2)
 
-  // Commission snapshot — immune to later rule changes
+  /// Frozen at sale time — a later rate change cannot rewrite past payroll.
   commissionPercent Decimal @db.Decimal(5, 2)
   commissionAmount  Decimal @db.Decimal(10, 2)
 
   invoice Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   service Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
-  barber  User     @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  barber  Barber   @relation(fields: [barberId], references: [id], onDelete: Restrict)
 
   @@index([invoiceId])
+  @@index([barberId])
   @@map("invoice_items")
 }
 
-model Review {
-  id       String @id @default(uuid())
-  branchId String
-
-  appointmentId String? @unique
-  barberId      String
-  customerId    String?
-
-  rating  Int // 1..5
-  comment String?
-
-  branch      Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
-  barber      User         @relation(fields: [barberId], references: [id], onDelete: Cascade)
-  customer    Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
-
-  createdAt DateTime @default(now())
-
-  @@index([branchId, barberId])
-  @@map("reviews")
-}
+// ---------------------------------------------------------------- money out
 
 model Expense {
   id       String @id @default(uuid())
   branchId String
 
   title    String
-  category String  @default("GENERAL")
-  amount   Decimal @db.Decimal(10, 2)
+  category String   @default("GENERAL")
+  amount   Decimal  @db.Decimal(10, 2)
   note     String?
   spentAt  DateTime @default(now())
 
@@ -626,13 +364,13 @@ model Expense {
 
 model AuditLog {
   id       String  @id @default(uuid())
-  branchId String? // null for global (super admin) actions
+  branchId String?
 
-  actorId   String?
-  actorName String? // snapshot — survives user deletion
-  action    String // e.g. "commission.update"
+  actorId    String?
+  actorName  String?
+  action     String
   entityType String
-  entityId  String?
+  entityId   String?
 
   before Json?
   after  Json?
@@ -646,29 +384,6 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([branchId, createdAt])
-  @@index([actorId])
   @@index([entityType, entityId])
   @@map("audit_logs")
-}
-
-model Notification {
-  id       String  @id @default(uuid())
-  branchId String?
-  userId   String
-
-  type    NotificationType @default(SYSTEM)
-  titleEn String
-  titleAr String
-  bodyEn  String?
-  bodyAr  String?
-  link    String?
-  isRead  Boolean          @default(false)
-
-  branch Branch? @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  createdAt DateTime @default(now())
-
-  @@index([userId, isRead])
-  @@map("notifications")
 }
