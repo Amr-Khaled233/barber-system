@@ -8,7 +8,45 @@ if (!process.env.DIRECT_URL && process.env.DATABASE_URL) {
   process.env.DIRECT_URL = process.env.DATABASE_URL;
 }
 
-const prisma = new PrismaClient();
+/**
+ * Seeding is a long bulk job — thousands of sequential writes. The runtime
+ * connection string is tuned for the opposite case (serverless, one pooled
+ * connection per invocation), and running the seed through it dies with
+ * P2024 "Timed out fetching a new connection from the connection pool".
+ *
+ * So prefer the direct connection and give it room to breathe.
+ */
+function seedConnectionUrl() {
+  const raw = process.env.DIRECT_URL || process.env.DATABASE_URL;
+  if (!raw) return undefined;
+
+  try {
+    const url = new URL(raw);
+    url.searchParams.delete('pgbouncer');
+
+    const limit = Number(url.searchParams.get('connection_limit'));
+    if (!limit || limit < 5) url.searchParams.set('connection_limit', '5');
+
+    url.searchParams.set('pool_timeout', '60');
+    if (!url.searchParams.has('connect_timeout')) {
+      url.searchParams.set('connect_timeout', '30');
+    }
+    return url.toString();
+  } catch {
+    return raw; // Unparseable — let Prisma report it.
+  }
+}
+
+const prisma = new PrismaClient({
+  datasources: { db: { url: seedConnectionUrl() } },
+});
+
+/**
+ * How many days of trading history to generate. Each day costs a handful of
+ * round trips per branch, which is nothing locally but adds up against a
+ * remote database — set SEED_DAYS=14 when seeding a cloud instance.
+ */
+const HISTORY_DAYS = Math.max(0, Number(process.env.SEED_DAYS ?? 60));
 
 const OWNER_EMAIL = process.env.SEED_OWNER_EMAIL ?? 'owner@barber.local';
 const OWNER_PASSWORD = process.env.SEED_OWNER_PASSWORD ?? 'Owner@1234';
@@ -293,12 +331,12 @@ async function main() {
       );
     }
 
-    // ------------------------------------------- 60 days of trading history
+    // -------------------------------------- SEED_DAYS of trading history
     let invoiceSeq = 1;
     const year = new Date().getFullYear();
     let apptCount = 0;
 
-    for (let dayOffset = 60; dayOffset >= 0; dayOffset -= 1) {
+    for (let dayOffset = HISTORY_DAYS; dayOffset >= 0; dayOffset -= 1) {
       const day = new Date();
       day.setDate(day.getDate() - dayOffset);
       day.setHours(0, 0, 0, 0);
@@ -417,17 +455,18 @@ async function main() {
         }
       }
 
-      // ------- attendance for that day
-      for (const barber of barbers) {
-        const roll = Math.random();
-        const status = roll < 0.08 ? 'ABSENT' : roll < 0.2 ? 'LATE' : 'PRESENT';
-        const checkIn = new Date(day);
-        checkIn.setHours(11, status === 'LATE' ? randInt(15, 50) : randInt(0, 8), 0, 0);
-        const checkOut = new Date(day);
-        checkOut.setHours(21, randInt(0, 30), 0, 0);
+      // ------- attendance for that day, inserted as one batch rather than
+      //         one round trip per barber (matters over a remote connection)
+      await prisma.attendance.createMany({
+        data: barbers.map((barber) => {
+          const roll = Math.random();
+          const status = roll < 0.08 ? 'ABSENT' : roll < 0.2 ? 'LATE' : 'PRESENT';
+          const checkIn = new Date(day);
+          checkIn.setHours(11, status === 'LATE' ? randInt(15, 50) : randInt(0, 8), 0, 0);
+          const checkOut = new Date(day);
+          checkOut.setHours(21, randInt(0, 30), 0, 0);
 
-        await prisma.attendance.create({
-          data: {
+          return {
             branchId: branch.id,
             userId: barber.user.id,
             workDate: new Date(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate())),
@@ -435,11 +474,14 @@ async function main() {
             checkOut: status === 'ABSENT' ? null : checkOut,
             status,
             minutesLate: status === 'LATE' ? checkIn.getMinutes() : 0,
-          },
-        });
-      }
+          };
+        }),
+        skipDuplicates: true,
+      });
     }
-    console.log(`  ✔ ${apptCount} appointments, ${invoiceSeq - 1} invoices, 60 days attendance`);
+    console.log(
+      `  ✔ ${apptCount} appointments, ${invoiceSeq - 1} invoices, ${HISTORY_DAYS} days attendance`,
+    );
 
     // ------- refresh cached ratings
     for (const barber of barbers) {
