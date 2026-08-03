@@ -23,9 +23,14 @@ Everything needed is already committed: `backend/api/index.js`, `backend/vercel.
    - **Direct** (no `-pooler`) → this becomes `DIRECT_URL`
 
 ```
-DATABASE_URL="postgresql://user:pass@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require&pgbouncer=true&connection_limit=1"
-DIRECT_URL="postgresql://user:pass@ep-xxx.region.aws.neon.tech/neondb?sslmode=require"
+DATABASE_URL="postgresql://user:pass@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require&pgbouncer=true&connection_limit=1&connect_timeout=30"
+DIRECT_URL="postgresql://user:pass@ep-xxx.region.aws.neon.tech/neondb?sslmode=require&connect_timeout=30"
 ```
+
+> **Two edits to what Neon hands you — both are required:**
+>
+> 1. **Delete `channel_binding=require`.** Neon includes it by default and Prisma's Postgres driver does not support it. Migrations still work (they use the direct URL), so this surfaces later as a runtime connection failure on Vercel, which is a confusing place to debug it.
+> 2. **Add `connect_timeout=30`.** Neon's free tier suspends the compute when idle, and waking it takes 5–10 seconds. Prisma waits only 5 by default and gives up with `P1001: Can't reach database server` — even though the server is perfectly reachable. This is the single most common failure when first connecting.
 
 > **Why two URLs?** Each serverless invocation can open its own database connection, and a few hundred cold starts will exhaust Postgres' connection limit. The pooled URL puts pgbouncer in front to prevent that. Migrations, however, can't run through a transaction pooler — they need the direct one. `connection_limit=1` tells Prisma not to build its own pool on top of the pooler.
 
@@ -213,6 +218,19 @@ Root Directory isn't set to `backend`, so `vercel.json` and `api/index.js` were 
 
 **PDF export returns a 500**
 PDFKit's font metrics files weren't traced into the bundle. `backend/vercel.json` already handles this via `includeFiles`; if you edited that file, make sure `node_modules/pdfkit/js/data/**` is still included.
+
+**`P1001: Can't reach database server` — but the host is reachable**
+Almost always Neon's idle compute waking up more slowly than Prisma's 5-second default. Add `connect_timeout=30` to both URLs and run the command again; the failed attempt itself wakes the database, so a retry usually succeeds. Confirm it really is a timeout rather than a network block:
+
+```powershell
+# DNS resolves?
+Resolve-DnsName ep-xxx.region.aws.neon.tech
+
+# Port open?
+(New-Object System.Net.Sockets.TcpClient).Connect('ep-xxx.region.aws.neon.tech', 5432)
+```
+
+If both succeed and Prisma still can't connect, it's the timeout — not the network.
 
 **Migrations fail with P3005 ("database schema is not empty")**
 The database already has tables but no migration history — typically from an earlier `prisma db push`. Baseline it once:
