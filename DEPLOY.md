@@ -102,6 +102,8 @@ Add these **Environment Variables** (Production + Preview):
 | `NODE_ENV` | `production` |
 | `VITE_API_URL` | `/api` |
 
+> `NODE_ENV=production` makes npm skip `devDependencies`, which is where `vite` and the `prisma` CLI live. Both services therefore install with `npm install --include=dev` — already set in `vercel.json`, nothing for you to do.
+
 Generate secrets with:
 
 ```bash
@@ -205,6 +207,11 @@ A Root Directory was set on the project, so Vercel never saw the root `vercel.js
 
 **Vercel says "vercel.json required to deploy projects with multiple services"**
 The root `vercel.json` is missing or wasn't committed. Push it and press **Refresh** on the import screen.
+
+**Build fails with `vite: command not found` (or `prisma: not found`)**
+Setting `NODE_ENV=production` as an environment variable makes npm skip `devDependencies` during install — and `vite`, `tailwindcss` and the `prisma` CLI all live there. The give-away is the install log: roughly 76 packages instead of ~195 for the frontend.
+
+Both services already pin `installCommand` to `npm install --include=dev` in `vercel.json`, which fixes it regardless of `NODE_ENV`. If you hit this in a project of your own, either use that flag or drop the explicit `NODE_ENV` variable — Vercel sets it correctly on its own.
 
 **The backend service fails to start**
 The `backend` service uses `entrypoint: "src/server.js"`, which binds to `process.env.PORT`. If your Vercel account runs Express services as functions rather than a server, switch the entrypoint to the serverless handler that's also committed:

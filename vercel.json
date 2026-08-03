@@ -4,7 +4,7 @@
     "frontend": {
       "root": "frontend/",
       "framework": "vite",
-      "installCommand": "npm install",
+      "installCommand": "npm install --include=dev",
       "buildCommand": "npm run build",
       "outputDirectory": "dist",
       "rewrites": [
@@ -35,7 +35,7 @@
       "root": "backend/",
       "framework": "express",
       "entrypoint": "src/server.js",
-      "installCommand": "npm install",
+      "installCommand": "npm install --include=dev",
       "buildCommand": "npm run vercel-build"
     }
   },
