@@ -11,7 +11,6 @@ import {
   Card, SectionHeader, PageHeader, EmptyState, LoadingBlock, ErrorBlock,
 } from '../components/ui.jsx';
 import StatCard from '../components/StatCard.jsx';
-import { RevenueAreaChart, ComparisonBarChart } from '../components/charts.jsx';
 import { formatMoney, formatNumber, formatTime } from '../utils/format.js';
 
 export default function Dashboard() {
@@ -139,59 +138,6 @@ export default function Dashboard() {
         <StatCard label={t('dashboard.activeBranches')} value={formatNumber(stats.activeBranches, lang)} icon={Building2} accent="sky" />
         <StatCard label={t('reports.invoiceCount')} value={formatNumber(stats.invoiceCount, lang)} accent="emerald" />
         <StatCard label={t('dashboard.avgTicket')} value={money(stats.averageTicket)} accent="amber" />
-      </div>
-
-      <div className="grid lg:grid-cols-3 gap-4 mb-5">
-        <Card className="lg:col-span-2">
-          <SectionHeader title={t('dashboard.revenueTrend')} subtitle={t('common.thisMonth')} />
-          <RevenueAreaChart
-            data={data.series ?? []}
-            series={[
-              { key: 'revenue', label: t('reports.totalRevenue') },
-              { key: 'commission', label: t('reports.totalCommission') },
-            ]}
-            formatter={money}
-          />
-        </Card>
-
-        <Card>
-          <SectionHeader
-            title={t('dashboard.topBarbers')}
-            action={
-              <Link to="/commissions" className="text-xs font-semibold text-gold-600 dark:text-gold-400">
-                {t('common.view')}
-              </Link>
-            }
-          />
-          {data.barbers?.length ? (
-            <div className="space-y-3">
-              {data.barbers.map((barber, index) => (
-                <div key={barber.barberId} className="flex items-center gap-3">
-                  <span className="text-xs font-extrabold text-ink-400 w-4">{index + 1}</span>
-                  <span
-                    className="w-8 h-8 rounded-full grid place-items-center text-[10px] font-bold text-white shrink-0"
-                    style={{ background: barber.color ?? '#C9A227' }}
-                  >
-                    {barber.fullName.slice(0, 2).toUpperCase()}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold truncate">
-                      {lang === 'ar' ? barber.fullNameAr || barber.fullName : barber.fullName}
-                    </p>
-                    <p className="text-[11px] text-ink-500">
-                      {barber.jobs} · {barber.commissionPercent}%
-                    </p>
-                  </div>
-                  <p className="text-sm font-bold tabular-nums text-gold-600 dark:text-gold-400 shrink-0">
-                    {money(barber.revenue)}
-                  </p>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState message={t('commissions.noData')} icon={Scissors} />
-          )}
-        </Card>
       </div>
 
       {data.branches?.length > 1 && (

@@ -86,7 +86,7 @@ export default function Cashiers() {
 
   return (
     <>
-      <PageHeader title={t('cashiers.title')} subtitle={t('cashiers.subtitle')}>
+      <PageHeader title={t('cashiers.title')}>
         {can(P.USER_MANAGE) && (
           <button className="btn-primary" onClick={openCreate}>
             <Plus size={17} />
@@ -217,7 +217,7 @@ export default function Cashiers() {
       >
         <form onSubmit={save} className="grid sm:grid-cols-2 gap-4">
           <div>
-            <label className="label">{t('common.name')} *</label>
+            <label className="label">{t('common.nameEn')} *</label>
             <input className="input" required minLength={3} value={form.fullName} onChange={update('fullName')} />
           </div>
           <div>

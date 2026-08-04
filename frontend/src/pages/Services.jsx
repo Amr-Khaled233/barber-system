@@ -196,7 +196,7 @@ export default function Services() {
       >
         <form onSubmit={save} className="grid sm:grid-cols-2 gap-4">
           <div>
-            <label className="label">{t('common.name')} (EN) *</label>
+            <label className="label">{t('common.nameEn')} *</label>
             <input className="input" required dir="ltr" value={form.name} onChange={update('name')} />
           </div>
           <div>

@@ -14,7 +14,7 @@ import {
   ErrorBlock, DateRangeFilter, Toast, useToast, Spinner,
 } from '../components/ui.jsx';
 import StatCard from '../components/StatCard.jsx';
-import { RevenueAreaChart, ComparisonBarChart, DonutChart } from '../components/charts.jsx';
+import { ComparisonBarChart } from '../components/charts.jsx';
 import { formatMoney, formatNumber } from '../utils/format.js';
 
 const TABS = [
@@ -146,23 +146,6 @@ export default function Reports() {
                 <StatCard label={t('reports.shopShare')} value={money(data.summary.shopShare)} accent="emerald" />
               </div>
 
-              <Card>
-                <SectionHeader title={t('dashboard.revenueTrend')} />
-                {data.series?.length ? (
-                  <RevenueAreaChart
-                    data={data.series}
-                    series={[
-                      { key: 'revenue', label: t('reports.totalRevenue') },
-                      { key: 'commission', label: t('reports.totalCommission') },
-                      { key: 'shopShare', label: t('reports.shopShare') },
-                    ]}
-                    height={320}
-                    formatter={money}
-                  />
-                ) : (
-                  <EmptyState message={t('common.noData')} icon={BarChart3} />
-                )}
-              </Card>
             </>
           )}
 
@@ -229,19 +212,6 @@ export default function Reports() {
           {/* ================================================= SERVICES */}
           {tab === 'services' &&
             (data?.services?.length ? (
-              <div className="grid lg:grid-cols-2 gap-4">
-                <Card>
-                  <SectionHeader title={t('reports.services')} />
-                  <DonutChart
-                    data={data.services.slice(0, 7).map((s) => ({
-                      name: lang === 'ar' ? s.nameAr : s.name,
-                      value: s.revenue,
-                    }))}
-                    height={300}
-                    formatter={money}
-                  />
-                </Card>
-
                 <Card className="!p-0 overflow-hidden">
                   <div className="p-4 pb-0">
                     <SectionHeader title={t('reports.timesSold')} />
@@ -271,7 +241,6 @@ export default function Reports() {
                     </table>
                   </div>
                 </Card>
-              </div>
             ) : (
               <Card><EmptyState message={t('common.noData')} icon={Tag} /></Card>
             ))}

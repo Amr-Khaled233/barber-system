@@ -159,7 +159,7 @@ export default function Expenses() {
         <form onSubmit={save} className="space-y-4">
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
-              <label className="label">{t('common.name')} *</label>
+              <label className="label">{t('common.nameEn')} *</label>
               <input className="input" required minLength={2} value={form.title} onChange={update('title')} />
             </div>
             <div>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Scissors, Plus, Pencil, Power, Trash2, Info } from 'lucide-react';
+import { Scissors, Plus, Pencil, Power, Trash2 } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext.jsx';
 import { useI18n } from '../i18n/index.jsx';
@@ -96,12 +96,6 @@ export default function Barbers() {
           </button>
         )}
       </PageHeader>
-
-      <div className="mb-4 flex items-start gap-2 rounded-lg bg-sky-50 dark:bg-sky-500/10
-                      border border-sky-200 dark:border-sky-500/20 px-3.5 py-3">
-        <Info size={16} className="text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
-        <p className="text-xs text-sky-800 dark:text-sky-300">{t('barbers.hint')}</p>
-      </div>
 
       {loading ? (
         <LoadingBlock rows={5} />
@@ -216,7 +210,7 @@ export default function Barbers() {
       >
         <form onSubmit={save} className="grid sm:grid-cols-2 gap-4">
           <div>
-            <label className="label">{t('common.name')} *</label>
+            <label className="label">{t('common.nameEn')} *</label>
             <input className="input" required minLength={2} value={form.fullName} onChange={update('fullName')} />
           </div>
           <div>

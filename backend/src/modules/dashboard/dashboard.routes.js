@@ -5,12 +5,7 @@ import { runUnscoped } from '../../db/context.js';
 import { asyncHandler } from '../../utils/errors.js';
 import { P } from '../../auth/permissions.js';
 import { num, round2, dayjs } from '../../utils/helpers.js';
-import {
-  revenueSummary,
-  revenueTimeSeries,
-  barberCommissions,
-  branchComparison,
-} from '../reports/report.service.js';
+import { revenueSummary, branchComparison } from '../reports/report.service.js';
 
 const router = Router();
 
@@ -78,11 +73,10 @@ router.get(
     }
 
     // ------------------------------------------------------------ OWNER view
-    const [summary, series, barbers] = await Promise.all([
-      revenueSummary({ branchIds, start: monthStart, end: now }),
-      revenueTimeSeries({ branchIds, start: monthStart, end: now, granularity: 'day' }),
-      barberCommissions({ branchIds, start: monthStart, end: now }),
-    ]);
+    // Deliberately narrow: the dashboard shows headline figures and the branch
+    // table. The trend series and the per-barber breakdown live on their own
+    // screens, so computing them here would be two extra scans per page load.
+    const summary = await revenueSummary({ branchIds, start: monthStart, end: now });
 
     const [todayAgg, activeBarbers, branchCount] = await Promise.all([
       rawPrisma.invoice.aggregate({
@@ -110,10 +104,7 @@ router.get(
         todayInvoices: todayAgg._count,
         activeBarbers,
         activeBranches: branchCount,
-        topBarber: barbers[0]?.fullName ?? null,
       },
-      series,
-      barbers: barbers.slice(0, 8),
       branches,
     });
   }),

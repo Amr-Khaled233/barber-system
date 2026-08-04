@@ -117,6 +117,14 @@
   .table td {
     @apply text-start;
   }
+
+  /* Latin-script content (invoice numbers, phones, emails) is marked dir="ltr"
+     so its characters render in the right order. That also flips `start` to
+     the left, which would leave those columns hanging off the opposite edge
+     from every other one — so pin the alignment back to the page direction. */
+  html[dir='rtl'] .table [dir='ltr'] {
+    text-align: right;
+  }
   .table thead th {
     @apply bg-ink-100 dark:bg-ink-800/70 px-4 py-3
            text-xs font-bold uppercase tracking-wider

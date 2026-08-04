@@ -30,6 +30,7 @@ export default {
     address: 'Address',
     city: 'City',
     name: 'Name',
+    nameEn: 'Name (English)',
     nameAr: 'Name (Arabic)',
     email: 'Email',
     phone: 'Phone',

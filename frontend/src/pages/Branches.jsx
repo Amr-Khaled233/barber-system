@@ -232,7 +232,7 @@ export default function Branches() {
             <input className="input" value={form.city} onChange={update('city')} />
           </div>
           <div>
-            <label className="label">{t('common.name')} (EN) *</label>
+            <label className="label">{t('common.nameEn')} *</label>
             <input className="input" required dir="ltr" value={form.name} onChange={update('name')} />
           </div>
           <div>
