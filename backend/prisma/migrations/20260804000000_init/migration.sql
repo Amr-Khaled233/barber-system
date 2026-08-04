@@ -2,7 +2,7 @@
 CREATE TYPE "Role" AS ENUM ('OWNER', 'CASHIER');
 
 -- CreateEnum
-CREATE TYPE "UserStatus" AS ENUM ('ACTIVE', 'SUSPENDED', 'ARCHIVED');
+CREATE TYPE "UserStatus" AS ENUM ('PENDING', 'ACTIVE', 'SUSPENDED', 'ARCHIVED');
 
 -- CreateEnum
 CREATE TYPE "InvoiceStatus" AS ENUM ('PAID', 'REFUNDED');
@@ -50,6 +50,9 @@ CREATE TABLE "users" (
     "language" "Language" NOT NULL DEFAULT 'ar',
     "theme" "Theme" NOT NULL DEFAULT 'dark',
     "lastLoginAt" TIMESTAMP(3),
+    "approvedAt" TIMESTAMP(3),
+    "approvedBy" TEXT,
+    "requestNote" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 

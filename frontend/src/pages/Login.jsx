@@ -152,14 +152,22 @@ export default function Login() {
               </button>
             </form>
 
-            <p className="mt-5 text-center">
-              <Link
-                to="/forgot-password"
-                className="text-sm text-gold-600 dark:text-gold-400 font-semibold hover:underline"
-              >
-                {t('auth.forgotPassword')}
-              </Link>
-            </p>
+            <div className="mt-5 space-y-2 text-center">
+              <p>
+                <Link
+                  to="/forgot-password"
+                  className="text-sm text-gold-600 dark:text-gold-400 font-semibold hover:underline"
+                >
+                  {t('auth.forgotPassword')}
+                </Link>
+              </p>
+              <p className="text-sm text-ink-600 dark:text-ink-300">
+                {t('auth.noAccount')}{' '}
+                <Link to="/register" className="text-gold-600 dark:text-gold-400 font-semibold hover:underline">
+                  {t('auth.createAccount')}
+                </Link>
+              </p>
+            </div>
           </div>
         </div>
       </div>

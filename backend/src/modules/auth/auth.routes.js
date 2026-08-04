@@ -16,7 +16,7 @@ import {
 import { resolvePermissions } from '../../auth/permissions.js';
 import { authenticate } from '../../middleware/authenticate.js';
 import { validate } from '../../middleware/validate.js';
-import { asyncHandler, unauthorized, badRequest } from '../../utils/errors.js';
+import { asyncHandler, unauthorized, badRequest, conflict } from '../../utils/errors.js';
 import { env } from '../../config/env.js';
 import { recordAudit } from '../../services/audit.service.js';
 import { sendPasswordResetEmail, mailerEnabled } from '../../services/mailer.js';
@@ -104,6 +104,9 @@ router.post(
     const ok = user && (await bcrypt.compare(password, user.passwordHash));
     if (!ok) throw unauthorized('Incorrect email or password');
 
+    if (user.status === 'PENDING') {
+      throw unauthorized('Your account is waiting for the owner to approve it');
+    }
     if (user.status === 'SUSPENDED') throw unauthorized('Your account has been suspended');
     if (user.status === 'ARCHIVED') throw unauthorized('This account is no longer active');
 
@@ -340,6 +343,76 @@ router.get(
       valid,
       // Enough to reassure the right person, not enough to enumerate accounts.
       email: valid ? record.user.email.replace(/^(.{2}).*(@.*)$/, '$1•••$2') : undefined,
+    });
+  }),
+);
+
+// ==================================================== CASHIER SIGN-UP
+
+/**
+ * Anyone can ask for a cashier account, but the account is created PENDING and
+ * cannot log in until the owner approves it. Nothing here grants access — it
+ * only queues a request.
+ */
+router.get(
+  '/public/branches',
+  asyncHandler(async (_req, res) => {
+    const branches = await runUnscoped(() =>
+      rawPrisma.branch.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true, nameAr: true, city: true },
+        orderBy: { name: 'asc' },
+      }),
+    );
+    res.json({ branches });
+  }),
+);
+
+router.post(
+  '/register',
+  loginLimiter,
+  validate(
+    z.object({
+      fullName: z.string().min(3).max(120),
+      fullNameAr: z.string().max(120).optional(),
+      email: z.string().email(),
+      phone: z.string().max(30).optional(),
+      password: z.string().min(8).max(72),
+      branchId: z.string().uuid(),
+      requestNote: z.string().max(255).optional(),
+    }),
+  ),
+  asyncHandler(async (req, res) => {
+    const email = req.body.email.toLowerCase();
+
+    await runUnscoped(async () => {
+      const branch = await rawPrisma.branch.findFirst({
+        where: { id: req.body.branchId, isActive: true },
+        select: { id: true },
+      });
+      if (!branch) throw badRequest('That branch is not accepting requests');
+
+      const existing = await rawPrisma.user.findUnique({ where: { email } });
+      if (existing) throw conflict('An account with this email already exists');
+
+      await rawPrisma.user.create({
+        data: {
+          email,
+          passwordHash: await bcrypt.hash(req.body.password, 10),
+          fullName: req.body.fullName,
+          fullNameAr: req.body.fullNameAr,
+          phone: req.body.phone,
+          requestNote: req.body.requestNote,
+          role: 'CASHIER',
+          status: 'PENDING',
+          branchId: branch.id,
+        },
+      });
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Your request was submitted and is waiting for the owner to approve it',
     });
   }),
 );

@@ -8,6 +8,7 @@ import { P } from './constants/permissions.js';
 
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
+import Register from './pages/Register.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
 import ResetPassword from './pages/ResetPassword.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -81,6 +82,7 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
+      <Route path="/register" element={<PublicOnly><Register /></PublicOnly>} />
       <Route path="/forgot-password" element={<PublicOnly><ForgotPassword /></PublicOnly>} />
       {/* Reachable while signed out — the link arrives by email. */}
       <Route path="/reset-password" element={<ResetPassword />} />

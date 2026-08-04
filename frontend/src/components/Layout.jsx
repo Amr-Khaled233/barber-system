@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext.jsx';
+import { api } from '../api/client.js';
 import { useI18n } from '../i18n/index.jsx';
 import { useTheme } from '../theme/ThemeProvider.jsx';
 import { Avatar } from './ui.jsx';
@@ -19,7 +20,7 @@ const NAV_ITEMS = [
   { to: '/commissions', key: 'commissions', icon: Percent, permission: P.REPORT_COMMISSION },
   { to: '/services', key: 'services', icon: Tag, permission: P.SERVICE_VIEW },
   { to: '/branches', key: 'branches', icon: Building2, permission: P.BRANCH_MANAGE },
-  { to: '/cashiers', key: 'cashiers', icon: Users, permission: P.USER_VIEW },
+  { to: '/cashiers', key: 'cashiers', icon: Users, permission: P.USER_VIEW, badge: true },
   { to: '/reports', key: 'reports', icon: BarChart3, permission: P.REPORT_VIEW },
   { to: '/expenses', key: 'expenses', icon: Wallet, permission: P.EXPENSE_MANAGE },
 ];
@@ -114,6 +115,17 @@ export default function Layout() {
 
   useEffect(() => setSidebarOpen(false), [location.pathname]);
 
+  // Pending cashier requests need to be visible without opening the page.
+  const [pendingCount, setPendingCount] = useState(0);
+  useEffect(() => {
+    if (!can(P.USER_VIEW)) return undefined;
+    const load = () =>
+      api.get('/users/pending/count').then(({ data }) => setPendingCount(data.pending ?? 0)).catch(() => {});
+    load();
+    const timer = setInterval(load, 60_000);
+    return () => clearInterval(timer);
+  }, [can]);
+
   const visibleItems = NAV_ITEMS.filter((item) => !item.permission || can(item.permission));
 
   const handleLogout = async () => {
@@ -156,6 +168,14 @@ export default function Layout() {
           >
             <item.icon size={18} className="shrink-0" />
             <span className="truncate flex-1">{t(`nav.${item.key}`)}</span>
+            {item.badge && pendingCount > 0 && (
+              <span
+                className="min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-[10px]
+                           font-bold text-white grid place-items-center"
+              >
+                {pendingCount}
+              </span>
+            )}
           </NavLink>
         ))}
       </nav>

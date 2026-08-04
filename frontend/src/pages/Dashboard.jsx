@@ -81,8 +81,8 @@ export default function Dashboard() {
                     <th>{t('invoices.invoiceNumber')}</th>
                     <th>{t('invoices.barber')}</th>
                     <th className="hidden sm:table-cell">{t('invoices.customer')}</th>
-                    <th className="text-end">{t('invoices.total')}</th>
-                    <th className="text-center">{t('common.date')}</th>
+                    <th>{t('invoices.total')}</th>
+                    <th>{t('common.date')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -103,8 +103,8 @@ export default function Dashboard() {
                         </div>
                       </td>
                       <td className="hidden sm:table-cell text-sm">{inv.customerName ?? '—'}</td>
-                      <td className="text-end font-bold tabular-nums">{money(inv.total)}</td>
-                      <td className="text-center text-xs text-ink-500">{formatTime(inv.paidAt)}</td>
+                      <td className="font-bold tabular-nums">{money(inv.total)}</td>
+                      <td className="text-xs text-ink-500">{formatTime(inv.paidAt)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -148,11 +148,11 @@ export default function Dashboard() {
               <thead>
                 <tr>
                   <th>{t('common.branch')}</th>
-                  <th className="text-end">{t('reports.totalRevenue')}</th>
-                  <th className="hidden sm:table-cell text-end">{t('reports.totalCommission')}</th>
-                  <th className="text-end">{t('reports.netProfit')}</th>
-                  <th className="hidden md:table-cell text-center">{t('nav.barbers')}</th>
-                  <th className="hidden lg:table-cell text-end">{t('reports.revenuePerBarber')}</th>
+                  <th>{t('reports.totalRevenue')}</th>
+                  <th className="hidden sm:table-cell">{t('reports.totalCommission')}</th>
+                  <th>{t('reports.netProfit')}</th>
+                  <th className="hidden md:table-cell">{t('nav.barbers')}</th>
+                  <th className="hidden lg:table-cell">{t('reports.revenuePerBarber')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -162,17 +162,17 @@ export default function Dashboard() {
                       <p className="font-semibold">{pick(branch)}</p>
                       <p className="text-[10px] text-ink-500">{branch.code}</p>
                     </td>
-                    <td className="text-end font-bold tabular-nums">{money(branch.revenue)}</td>
-                    <td className="hidden sm:table-cell text-end tabular-nums text-gold-600 dark:text-gold-400">
+                    <td className="font-bold tabular-nums">{money(branch.revenue)}</td>
+                    <td className="hidden sm:table-cell tabular-nums text-gold-600 dark:text-gold-400">
                       {money(branch.commission)}
                     </td>
-                    <td className="text-end font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                    <td className="font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
                       {money(branch.netProfit)}
                     </td>
-                    <td className="hidden md:table-cell text-center tabular-nums">
+                    <td className="hidden md:table-cell tabular-nums">
                       {formatNumber(branch.barberCount, lang)}
                     </td>
-                    <td className="hidden lg:table-cell text-end tabular-nums">
+                    <td className="hidden lg:table-cell tabular-nums">
                       {money(branch.revenuePerBarber)}
                     </td>
                   </tr>

@@ -37,7 +37,6 @@ export default function Reports() {
 
   const [tab, setTab] = useState('revenue');
   const [range, setRange] = useState({ preset: 'month', from: '', to: '' });
-  const [granularity, setGranularity] = useState('day');
   const [exporting, setExporting] = useState(null);
 
   const activeTab = TABS.find((x) => x.key === tab);
@@ -46,7 +45,6 @@ export default function Reports() {
     ...(range.preset ? { preset: range.preset } : {}),
     ...(range.from ? { from: range.from } : {}),
     ...(range.to ? { to: range.to } : {}),
-    ...(tab === 'revenue' ? { granularity } : {}),
   };
 
   const { data, loading, error, reload } = useFetch(activeTab.endpoint, { params, deps: [tab] });
@@ -105,23 +103,7 @@ export default function Reports() {
       </div>
 
       <Card className="mb-4 !p-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <DateRangeFilter value={range} onChange={setRange} />
-          {tab === 'revenue' && (
-            <div>
-              <label className="label !mb-1">{t('reports.granularity')}</label>
-              <select
-                className="input !py-2 !w-auto text-xs"
-                value={granularity}
-                onChange={(e) => setGranularity(e.target.value)}
-              >
-                <option value="day">{t('reports.daily')}</option>
-                <option value="week">{t('reports.weekly')}</option>
-                <option value="month">{t('reports.monthly')}</option>
-              </select>
-            </div>
-          )}
-        </div>
+        <DateRangeFilter value={range} onChange={setRange} />
       </Card>
 
       {loading ? (
@@ -166,11 +148,11 @@ export default function Reports() {
                       <thead>
                         <tr>
                           <th>{t('commissions.barber')}</th>
-                          <th className="text-center">{t('commissions.jobs')}</th>
-                          <th className="text-end">{t('commissions.revenue')}</th>
-                          <th className="text-center">{t('commissions.rate')}</th>
-                          <th className="text-end">{t('commissions.earnings')}</th>
-                          <th className="hidden sm:table-cell text-end">{t('commissions.shopShare')}</th>
+                          <th>{t('commissions.jobs')}</th>
+                          <th>{t('commissions.revenue')}</th>
+                          <th>{t('commissions.rate')}</th>
+                          <th>{t('commissions.earnings')}</th>
+                          <th className="hidden sm:table-cell">{t('commissions.shopShare')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -187,12 +169,12 @@ export default function Reports() {
                                 </span>
                               </div>
                             </td>
-                            <td className="text-center tabular-nums">{formatNumber(row.jobs, lang)}</td>
-                            <td className="text-end tabular-nums font-semibold">{money(row.revenue)}</td>
-                            <td className="text-center tabular-nums text-gold-600 dark:text-gold-400 font-bold">
+                            <td className="tabular-nums">{formatNumber(row.jobs, lang)}</td>
+                            <td className="tabular-nums font-semibold">{money(row.revenue)}</td>
+                            <td className="tabular-nums text-gold-600 dark:text-gold-400 font-bold">
                               {row.commissionPercent}%
                             </td>
-                            <td className="text-end tabular-nums font-bold text-violet-600 dark:text-violet-400">
+                            <td className="tabular-nums font-bold text-violet-600 dark:text-violet-400">
                               {money(row.earnings)}
                             </td>
                             <td className="hidden sm:table-cell text-end tabular-nums text-emerald-600 dark:text-emerald-400">
@@ -221,8 +203,8 @@ export default function Reports() {
                       <thead>
                         <tr>
                           <th>{t('services.title')}</th>
-                          <th className="text-center">{t('reports.timesSold')}</th>
-                          <th className="text-end">{t('reports.totalRevenue')}</th>
+                          <th>{t('reports.timesSold')}</th>
+                          <th>{t('reports.totalRevenue')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -231,10 +213,10 @@ export default function Reports() {
                             <td className="font-medium text-sm">
                               {lang === 'ar' ? service.nameAr : service.name}
                             </td>
-                            <td className="text-center tabular-nums">
+                            <td className="tabular-nums">
                               {formatNumber(service.quantity, lang)}
                             </td>
-                            <td className="text-end font-bold tabular-nums">{money(service.revenue)}</td>
+                            <td className="font-bold tabular-nums">{money(service.revenue)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -276,12 +258,12 @@ export default function Reports() {
                       <thead>
                         <tr>
                           <th>{t('common.branch')}</th>
-                          <th className="text-end">{t('reports.totalRevenue')}</th>
-                          <th className="hidden sm:table-cell text-end">{t('reports.totalCommission')}</th>
-                          <th className="hidden md:table-cell text-end">{t('reports.totalExpenses')}</th>
-                          <th className="text-end">{t('reports.netProfit')}</th>
-                          <th className="hidden lg:table-cell text-center">{t('nav.barbers')}</th>
-                          <th className="hidden xl:table-cell text-end">{t('reports.revenuePerBarber')}</th>
+                          <th>{t('reports.totalRevenue')}</th>
+                          <th className="hidden sm:table-cell">{t('reports.totalCommission')}</th>
+                          <th className="hidden md:table-cell">{t('reports.totalExpenses')}</th>
+                          <th>{t('reports.netProfit')}</th>
+                          <th className="hidden lg:table-cell">{t('nav.barbers')}</th>
+                          <th className="hidden xl:table-cell">{t('reports.revenuePerBarber')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -291,14 +273,14 @@ export default function Reports() {
                               <p className="font-semibold">{pick(branch)}</p>
                               <p className="text-[10px] text-ink-500">{branch.code}</p>
                             </td>
-                            <td className="text-end font-bold tabular-nums">{money(branch.revenue)}</td>
+                            <td className="font-bold tabular-nums">{money(branch.revenue)}</td>
                             <td className="hidden sm:table-cell text-end tabular-nums text-gold-600 dark:text-gold-400">
                               {money(branch.commission)}
                             </td>
                             <td className="hidden md:table-cell text-end tabular-nums text-rose-600 dark:text-rose-400">
                               {money(branch.expenses)}
                             </td>
-                            <td className="text-end font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                            <td className="font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
                               {money(branch.netProfit)}
                             </td>
                             <td className="hidden lg:table-cell text-center tabular-nums">

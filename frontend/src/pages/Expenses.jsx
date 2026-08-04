@@ -121,7 +121,7 @@ export default function Expenses() {
                       {formatMoney(expense.amount, lang)}
                     </td>
                     <td>
-                      <div className="flex justify-end">
+                      <div className="flex gap-0.5">
                         <button
                           className="btn-ghost !p-2 rounded-lg text-red-500"
                           onClick={() => setConfirm(expense)}

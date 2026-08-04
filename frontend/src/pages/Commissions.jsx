@@ -166,7 +166,7 @@ export default function Commissions() {
                           <td className="tabular-nums">{formatNumber(totals.jobs, lang)}</td>
                           <td className="tabular-nums">{money(totals.revenue)}</td>
                           <td />
-                          <td className="text-end tabular-nums text-violet-600 dark:text-violet-400">
+                          <td className="tabular-nums text-violet-600 dark:text-violet-400">
                             {money(totals.earnings)}
                           </td>
                           <td className="hidden md:table-cell tabular-nums text-emerald-600 dark:text-emerald-400">

@@ -1,30 +1,20 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import bcrypt from 'bcryptjs';
 
 import { rawPrisma } from '../../db/prisma.js';
 import { requirePermission, requireConfirmation } from '../../middleware/authorize.js';
 import { validate } from '../../middleware/validate.js';
-import { asyncHandler, notFound, forbidden, badRequest, conflict } from '../../utils/errors.js';
+import { asyncHandler, notFound, forbidden, badRequest } from '../../utils/errors.js';
 import { P } from '../../auth/permissions.js';
 import { recordAudit } from '../../services/audit.service.js';
-import { env } from '../../config/env.js';
 
 const router = Router();
 
 /**
- * Cashier accounts. Only the owner reaches any of this — cashiers cannot see
- * or create other accounts.
+ * Cashier accounts. The owner does not create them — people sign up through
+ * `POST /auth/register`, which queues a PENDING account that cannot log in.
+ * Everything here is the owner deciding who gets let in.
  */
-
-const createSchema = z.object({
-  email: z.string().email(),
-  fullName: z.string().min(3).max(120),
-  fullNameAr: z.string().max(120).optional(),
-  phone: z.string().max(30).optional(),
-  password: z.string().min(8).max(72).optional(),
-  branchId: z.string().uuid(),
-});
 
 const shape = (u) => ({
   id: u.id,
@@ -36,24 +26,32 @@ const shape = (u) => ({
   status: u.status,
   branchId: u.branchId,
   branch: u.branch,
+  requestNote: u.requestNote,
   lastLoginAt: u.lastLoginAt,
+  approvedAt: u.approvedAt,
   createdAt: u.createdAt,
 });
+
+function branchFilter(req) {
+  return req.branchScope.activeBranchId
+    ? { branchId: req.branchScope.activeBranchId }
+    : { branchId: { in: req.branchScope.branchIds } };
+}
 
 // ------------------------------------------------------------------- GET /
 router.get(
   '/',
   requirePermission(P.USER_VIEW),
   asyncHandler(async (req, res) => {
+    const status = req.query.status ? String(req.query.status) : null;
+
     const users = await rawPrisma.user.findMany({
       where: {
         role: 'CASHIER',
-        status: { not: 'ARCHIVED' },
-        ...(req.branchScope.activeBranchId
-          ? { branchId: req.branchScope.activeBranchId }
-          : { branchId: { in: req.branchScope.branchIds } }),
+        ...(status ? { status } : { status: { notIn: ['ARCHIVED', 'PENDING'] } }),
+        ...branchFilter(req),
       },
-      orderBy: [{ status: 'asc' }, { fullName: 'asc' }],
+      orderBy: [{ createdAt: 'desc' }],
       include: { branch: { select: { id: true, name: true, nameAr: true } } },
     });
 
@@ -61,51 +59,86 @@ router.get(
   }),
 );
 
-// ------------------------------------------------------------------ POST /
-router.post(
-  '/',
-  requirePermission(P.USER_MANAGE),
-  validate(createSchema),
+/** Badge count for the sidebar. */
+router.get(
+  '/pending/count',
+  requirePermission(P.USER_VIEW),
   asyncHandler(async (req, res) => {
-    const { branchId, password, ...rest } = req.body;
+    const pending = await rawPrisma.user.count({
+      where: { role: 'CASHIER', status: 'PENDING', ...branchFilter(req) },
+    });
+    res.json({ pending });
+  }),
+);
 
-    if (!req.branchScope.branchIds.includes(branchId)) {
-      throw forbidden('That branch is outside your scope');
-    }
-
-    const email = rest.email.toLowerCase();
-    if (await rawPrisma.user.findUnique({ where: { email } })) {
-      throw conflict('An account with this email already exists');
-    }
-
-    const plainPassword = password ?? env.seed.defaultPassword;
-
-    const user = await rawPrisma.user.create({
-      data: {
-        ...rest,
-        email,
-        passwordHash: await bcrypt.hash(plainPassword, 10),
+// -------------------------------------------------------- POST /:id/approve
+router.post(
+  '/:id/approve',
+  requirePermission(P.USER_MANAGE),
+  requireConfirmation,
+  asyncHandler(async (req, res) => {
+    const target = await rawPrisma.user.findFirst({
+      where: {
+        id: req.params.id,
         role: 'CASHIER',
-        status: 'ACTIVE',
-        branchId,
+        status: 'PENDING',
+        branchId: { in: req.branchScope.branchIds },
       },
+    });
+    if (!target) throw notFound('Request not found');
+
+    const user = await rawPrisma.user.update({
+      where: { id: target.id },
+      data: { status: 'ACTIVE', approvedAt: new Date(), approvedBy: req.user.fullName },
       include: { branch: { select: { id: true, name: true, nameAr: true } } },
     });
 
     await recordAudit({
       req,
-      action: 'cashier.create',
+      action: 'cashier.approve',
       entityType: 'User',
       entityId: user.id,
-      branchId,
-      after: { email: user.email, branchId },
+      branchId: user.branchId,
+      before: { status: 'PENDING' },
+      after: { status: 'ACTIVE', email: user.email },
     });
 
-    res.status(201).json({
-      user: shape(user),
-      // Shown once so the owner can hand it over; never stored in plaintext.
-      temporaryPassword: password ? undefined : plainPassword,
+    res.json({ user: shape(user) });
+  }),
+);
+
+// --------------------------------------------------------- POST /:id/reject
+router.post(
+  '/:id/reject',
+  requirePermission(P.USER_MANAGE),
+  requireConfirmation,
+  validate(z.object({ reason: z.string().max(255).optional(), confirm: z.any().optional() })),
+  asyncHandler(async (req, res) => {
+    const target = await rawPrisma.user.findFirst({
+      where: {
+        id: req.params.id,
+        role: 'CASHIER',
+        status: 'PENDING',
+        branchId: { in: req.branchScope.branchIds },
+      },
     });
+    if (!target) throw notFound('Request not found');
+
+    // A rejected request is deleted outright: it never had access, holds no
+    // history, and keeping it would block that email from applying again.
+    await rawPrisma.user.delete({ where: { id: target.id } });
+
+    await recordAudit({
+      req,
+      action: 'cashier.reject',
+      entityType: 'User',
+      entityId: target.id,
+      branchId: target.branchId,
+      before: { email: target.email, status: 'PENDING' },
+      after: { reason: req.body.reason },
+    });
+
+    res.json({ success: true });
   }),
 );
 
@@ -127,9 +160,22 @@ router.patch(
       where: { id: req.params.id, role: 'CASHIER', branchId: { in: req.branchScope.branchIds } },
     });
     if (!before) throw notFound('Cashier not found');
+    if (before.status === 'PENDING') {
+      throw badRequest('Approve or reject this request first');
+    }
 
     if (req.body.branchId && !req.branchScope.branchIds.includes(req.body.branchId)) {
-      throw forbidden('That branch is outside your scope');
+      // The owner may move a cashier to any branch they can reach, not just
+      // the one currently selected in the switcher.
+      const reachable = req.user.isOwner
+        ? Boolean(
+            await rawPrisma.branch.findUnique({
+              where: { id: req.body.branchId },
+              select: { id: true },
+            }),
+          )
+        : false;
+      if (!reachable) throw forbidden('That branch is outside your scope');
     }
 
     const user = await rawPrisma.user.update({
@@ -160,9 +206,8 @@ router.patch(
   }),
 );
 
-// Note: the owner cannot reset anyone's password. A cashier who forgets
-// theirs uses the "forgot password" flow, which emails them a single-use
-// link — so no one but the account holder ever sets that password.
+// Note: nobody can set another person's password — a cashier who forgets
+// theirs uses the "forgot password" flow, which emails a single-use link.
 
 // ------------------------------------------------------------ DELETE /:id
 router.delete(
@@ -179,10 +224,7 @@ router.delete(
 
     // Whoever wrote invoices stays on record — archive instead of delete.
     if (before._count.createdInvoices > 0) {
-      await rawPrisma.user.update({
-        where: { id: before.id },
-        data: { status: 'ARCHIVED' },
-      });
+      await rawPrisma.user.update({ where: { id: before.id }, data: { status: 'ARCHIVED' } });
       await rawPrisma.refreshToken.updateMany({
         where: { userId: before.id, revokedAt: null },
         data: { revokedAt: new Date() },

@@ -302,6 +302,22 @@ async function main() {
       })),
     });
     console.log('  ✔ expenses');
+
+    // One waiting request per branch, so the approval screen isn't empty.
+    await prisma.user.create({
+      data: {
+        email: `applicant.${branch.code.toLowerCase()}@barber.local`,
+        passwordHash: defaultHash,
+        fullName: `Applicant (${branch.code})`,
+        fullNameAr: 'متقدم للوظيفة',
+        phone: '+20 115 000 1111',
+        requestNote: 'خبرة سنتين في الكاشير',
+        role: 'CASHIER',
+        status: 'PENDING',
+        branchId: branch.id,
+      },
+    });
+    console.log('  ✔ 1 pending cashier request');
   }
 
   console.log('\n=== Seed complete ===\n');

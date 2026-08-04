@@ -37,6 +37,8 @@ enum Role {
 }
 
 enum UserStatus {
+  /// Signed up and waiting for the owner to approve. Cannot log in.
+  PENDING
   ACTIVE
   SUSPENDED
   ARCHIVED
@@ -121,6 +123,11 @@ model User {
   theme    Theme    @default(dark)
 
   lastLoginAt DateTime?
+
+  /// Set when the account was approved, so the owner can see who let them in.
+  approvedAt   DateTime?
+  approvedBy   String?
+  requestNote  String?
 
   refreshTokens   RefreshToken[]
   resetTokens     PasswordResetToken[]
