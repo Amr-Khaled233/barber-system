@@ -5,11 +5,29 @@ import { dayjs } from '../../utils/helpers.js';
 /**
  * Export helpers.
  *
- * Note on Arabic in PDFs: pdfkit's built-in fonts are Latin-only and do not
- * shape Arabic script. PDF exports therefore use the English labels, while
- * Excel exports (which rely on the viewer's own font stack) carry both
- * languages. This keeps every export legible rather than rendering tofu.
+ * PDF is Latin-only by design. pdfkit's built-in fonts cannot shape Arabic
+ * script — feeding it Arabic produces mojibake, not text — so every value goes
+ * through `latinOnly` on the way in and Arabic-only columns are dropped before
+ * rendering. Excel carries both languages, because the spreadsheet viewer
+ * supplies its own fonts.
  */
+
+/** Arabic, Arabic Supplement, Extended-A and the presentation forms. */
+const ARABIC = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/;
+
+export const hasArabic = (value) => ARABIC.test(String(value ?? ''));
+
+/**
+ * Strip anything pdfkit cannot draw. A value that was entirely Arabic becomes
+ * a dash rather than a row of empty boxes.
+ */
+export function latinOnly(value) {
+  if (value === null || value === undefined) return '-';
+  const text = String(value);
+  if (!ARABIC.test(text)) return text;
+  const stripped = text.replace(new RegExp(ARABIC.source, 'g'), '').replace(/\s+/g, ' ').trim();
+  return stripped.length ? stripped : '-';
+}
 
 const COLORS = {
   gold: '#C9A227',
@@ -129,7 +147,7 @@ export function buildPdf({ title, subtitle, meta = [], sections }, stream) {
     doc.rect(40, startY, tableWidth, 22).fill(COLORS.dark);
     section.columns.forEach((col, idx) => {
       doc.fillColor('#FFFFFF').fontSize(8).font('Helvetica-Bold')
-        .text(col.header, 44 + idx * colWidth, startY + 7, {
+        .text(latinOnly(col.header), 44 + idx * colWidth, startY + 7, {
           width: colWidth - 8,
           align: col.align ?? 'left',
         });
@@ -146,9 +164,8 @@ export function buildPdf({ title, subtitle, meta = [], sections }, stream) {
         doc.rect(40, y, tableWidth, 20).fill('#F7F7F8');
       }
       section.columns.forEach((col, idx) => {
-        const value = row[col.key];
         doc.fillColor(COLORS.dark).fontSize(8).font('Helvetica')
-          .text(value === null || value === undefined ? '-' : String(value), 44 + idx * colWidth, y + 6, {
+          .text(latinOnly(row[col.key]), 44 + idx * colWidth, y + 6, {
             width: colWidth - 8,
             align: col.align ?? 'left',
             ellipsis: true,
@@ -163,7 +180,7 @@ export function buildPdf({ title, subtitle, meta = [], sections }, stream) {
       doc.rect(40, y, tableWidth, 22).fill('#F3E8C8');
       section.columns.forEach((col, idx) => {
         doc.fillColor(COLORS.dark).fontSize(8).font('Helvetica-Bold')
-          .text(section.totals[col.key] ?? (idx === 0 ? 'TOTAL' : ''), 44 + idx * colWidth, y + 7, {
+          .text(latinOnly(section.totals[col.key] ?? (idx === 0 ? 'TOTAL' : '')), 44 + idx * colWidth, y + 7, {
             width: colWidth - 8,
             align: col.align ?? 'left',
           });

@@ -97,12 +97,12 @@ export default function Commissions() {
                     <thead>
                       <tr>
                         <th>{t('commissions.barber')}</th>
-                        <th className="hidden lg:table-cell">{t('common.branch')}</th>
+                        <th>{t('common.branch')}</th>
                         <th>{t('commissions.jobs')}</th>
                         <th>{t('commissions.revenue')}</th>
                         <th>{t('commissions.rate')}</th>
                         <th>{t('commissions.earnings')}</th>
-                        <th className="hidden md:table-cell">{t('commissions.shopShare')}</th>
+                        <th>{t('commissions.shopShare')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -116,7 +116,7 @@ export default function Commissions() {
                                 {initials(row.fullName)}
                               </span>
                               <div className="min-w-0">
-                                <p className="font-semibold truncate">
+                                <p className="font-semibold">
                                   {lang === 'ar' ? row.fullNameAr || row.fullName : row.fullName}
                                 </p>
                                 {!row.isActive && (
@@ -125,7 +125,7 @@ export default function Commissions() {
                               </div>
                             </div>
                           </td>
-                          <td className="hidden lg:table-cell text-sm text-ink-500">
+                          <td className="text-sm text-ink-500">
                             {pick(row.branch)}
                           </td>
                           <td className="tabular-nums font-semibold">
@@ -151,7 +151,7 @@ export default function Commissions() {
                           <td className="tabular-nums font-extrabold text-violet-600 dark:text-violet-400">
                             {money(row.earnings)}
                           </td>
-                          <td className="hidden md:table-cell tabular-nums text-emerald-600 dark:text-emerald-400">
+                          <td className="tabular-nums text-emerald-600 dark:text-emerald-400">
                             {money(row.shopShare)}
                           </td>
                         </tr>
@@ -161,7 +161,7 @@ export default function Commissions() {
                     {totals && (
                       <tfoot>
                         <tr>
-                          <td className="hidden lg:table-cell" />
+                          <td />
                           <td>{t('common.total')}</td>
                           <td className="tabular-nums">{formatNumber(totals.jobs, lang)}</td>
                           <td className="tabular-nums">{money(totals.revenue)}</td>
@@ -169,7 +169,7 @@ export default function Commissions() {
                           <td className="tabular-nums text-violet-600 dark:text-violet-400">
                             {money(totals.earnings)}
                           </td>
-                          <td className="hidden md:table-cell tabular-nums text-emerald-600 dark:text-emerald-400">
+                          <td className="tabular-nums text-emerald-600 dark:text-emerald-400">
                             {money(totals.shopShare)}
                           </td>
                         </tr>

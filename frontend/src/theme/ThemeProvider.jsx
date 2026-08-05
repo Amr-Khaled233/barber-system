@@ -8,12 +8,12 @@ function systemPrefersDark() {
 }
 
 export function ThemeProvider({ children }) {
-  const [theme, setThemeState] = useState(() => localStorage.getItem(STORAGE_KEY) || 'dark');
+  const [theme, setThemeState] = useState(() => sessionStorage.getItem(STORAGE_KEY) || 'dark');
 
   const isDark = theme === 'dark' || (theme === 'system' && systemPrefersDark());
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, theme);
+    sessionStorage.setItem(STORAGE_KEY, theme);
     document.documentElement.classList.toggle('dark', isDark);
     document
       .querySelector('meta[name="theme-color"]')

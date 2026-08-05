@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Scissors, Eye, EyeOff, Languages, Sun, Moon, AlertCircle } from 'lucide-react';
 
@@ -20,6 +20,14 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(params.get('expired') ? t('errors.sessionExpired') : '');
+
+  // The flag is a one-shot: strip it from the URL so reloading the page
+  // doesn't keep replaying "your session expired".
+  useEffect(() => {
+    if (params.get('expired')) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, [params]);
 
   const submit = async (e) => {
     e.preventDefault();

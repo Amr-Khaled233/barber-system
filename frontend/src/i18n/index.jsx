@@ -21,12 +21,12 @@ function interpolate(template, vars) {
 }
 
 export function I18nProvider({ children }) {
-  const [lang, setLangState] = useState(() => localStorage.getItem(STORAGE_KEY) || 'ar');
+  const [lang, setLangState] = useState(() => sessionStorage.getItem(STORAGE_KEY) || 'ar');
 
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, lang);
+    sessionStorage.setItem(STORAGE_KEY, lang);
     document.documentElement.lang = lang;
     document.documentElement.dir = dir;
   }, [lang, dir]);

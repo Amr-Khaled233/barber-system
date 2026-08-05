@@ -13,6 +13,11 @@ export function signRefreshToken(payload) {
   return jwt.sign(payload, env.jwt.refreshSecret, {
     expiresIn: env.jwt.refreshTtl,
     issuer: 'barber-system',
+    // `iat` only has second resolution, so signing the same payload twice
+    // within one second produces a byte-identical token — and its hash then
+    // collides with the unique index on refresh_tokens, failing the second
+    // login with a baffling 409. A per-token id keeps every issuance distinct.
+    jwtid: crypto.randomUUID(),
   });
 }
 

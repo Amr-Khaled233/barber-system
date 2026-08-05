@@ -96,8 +96,8 @@ export default function Expenses() {
               <thead>
                 <tr>
                   <th>{t('common.name')}</th>
-                  <th className="hidden sm:table-cell">{t('expenses.category')}</th>
-                  <th className="hidden md:table-cell">{t('expenses.spentAt')}</th>
+                  <th>{t('expenses.category')}</th>
+                  <th>{t('expenses.spentAt')}</th>
                   <th>{t('expenses.amount')}</th>
                   <th>{t('common.actions')}</th>
                 </tr>
@@ -107,14 +107,14 @@ export default function Expenses() {
                   <tr key={expense.id}>
                     <td>
                       <p className="font-semibold text-sm">{lang === 'ar' ? expense.titleAr || expense.title : expense.title}</p>
-                      {expense.note && <p className="text-[11px] text-ink-500 truncate">{expense.note}</p>}
+                      {expense.note && <p className="text-[11px] text-ink-500">{expense.note}</p>}
                     </td>
-                    <td className="hidden sm:table-cell">
+                    <td>
                       <span className="badge bg-ink-100 dark:bg-ink-800 text-ink-600 dark:text-ink-300">
                         {t(`expenses.categories.${expense.category}`)}
                       </span>
                     </td>
-                    <td className="hidden md:table-cell text-xs text-ink-500">
+                    <td className="text-xs text-ink-500">
                       {formatDate(expense.spentAt, lang)}
                     </td>
                     <td className="font-bold tabular-nums text-rose-600 dark:text-rose-400">

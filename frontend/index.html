@@ -18,8 +18,8 @@
       // wrong colour scheme.
       (function () {
         try {
-          var t = localStorage.getItem('bs_theme') || 'dark';
-          var lang = localStorage.getItem('bs_lang') || 'ar';
+          var t = sessionStorage.getItem('bs_theme') || 'dark';
+          var lang = sessionStorage.getItem('bs_lang') || 'ar';
           var dark =
             t === 'dark' ||
             (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);

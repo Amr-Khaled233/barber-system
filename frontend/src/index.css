@@ -99,16 +99,30 @@
            text-xs font-semibold whitespace-nowrap;
   }
 
+  /* Tables scroll sideways rather than hiding columns on small screens, so a
+     phone can still reach every value. `-webkit-overflow-scrolling` keeps the
+     momentum scroll on iOS. */
   .table-wrap {
     @apply overflow-x-auto -mx-4 sm:mx-0 sm:rounded-xl;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
   }
 
   /* Grid tables: every cell is boxed, so columns stay readable when a row
      carries a lot of numbers. Borders are drawn on the cells themselves and
      collapsed, which keeps them crisp at any zoom level. */
+  /* `min-width: max-content` is what makes the scroll work: the table takes
+     the width its columns actually need, so nothing gets squashed into an
+     unreadable column, and the wrapper scrolls to reach the rest. It still
+     fills the container when there is room to spare. */
   .table {
     @apply w-full text-sm border-collapse
            border border-ink-200 dark:border-ink-800;
+    min-width: max-content;
+  }
+  .table th,
+  .table td {
+    @apply whitespace-nowrap;
   }
   /* Every cell starts from the same edge — the right in Arabic, the left in
      English — so columns line up instead of drifting between start/center/end.

@@ -112,10 +112,10 @@ export default function Barbers() {
               <thead>
                 <tr>
                   <th>{t('common.name')}</th>
-                  <th className="hidden md:table-cell">{t('common.phone')}</th>
-                  <th className="hidden lg:table-cell">{t('common.branch')}</th>
+                  <th>{t('common.phone')}</th>
+                  <th>{t('common.branch')}</th>
                   <th>{t('barbers.commission')}</th>
-                  <th className="hidden xl:table-cell">{t('barbers.hiredAt')}</th>
+                  <th>{t('barbers.hiredAt')}</th>
                   <th>{t('common.status')}</th>
                   <th>{t('common.actions')}</th>
                 </tr>
@@ -132,17 +132,14 @@ export default function Barbers() {
                           {initials(barber.fullName)}
                         </span>
                         <div className="min-w-0">
-                          <p className="font-semibold truncate">
+                          <p className="font-semibold">
                             {lang === 'ar' ? barber.fullNameAr || barber.fullName : barber.fullName}
-                          </p>
-                          <p className="md:hidden text-[11px] text-ink-500" dir="ltr">
-                            {barber.phone}
                           </p>
                         </div>
                       </div>
                     </td>
-                    <td className="hidden md:table-cell text-sm" dir="ltr">{barber.phone ?? '—'}</td>
-                    <td className="hidden lg:table-cell text-sm text-ink-500">
+                    <td className="text-sm" dir="ltr">{barber.phone ?? '—'}</td>
+                    <td className="text-sm text-ink-500">
                       {pick(barber.branch)}
                     </td>
                     <td>
@@ -150,7 +147,7 @@ export default function Barbers() {
                         {barber.commissionPercent}%
                       </span>
                     </td>
-                    <td className="hidden xl:table-cell text-xs text-ink-500">
+                    <td className="text-xs text-ink-500">
                       {formatDate(barber.hiredAt, lang)}
                     </td>
                     <td>

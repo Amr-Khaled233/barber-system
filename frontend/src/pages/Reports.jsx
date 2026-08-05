@@ -14,7 +14,6 @@ import {
   ErrorBlock, DateRangeFilter, Toast, useToast, Spinner,
 } from '../components/ui.jsx';
 import StatCard from '../components/StatCard.jsx';
-import { ComparisonBarChart } from '../components/charts.jsx';
 import { formatMoney, formatNumber } from '../utils/format.js';
 
 const TABS = [
@@ -152,7 +151,7 @@ export default function Reports() {
                           <th>{t('commissions.revenue')}</th>
                           <th>{t('commissions.rate')}</th>
                           <th>{t('commissions.earnings')}</th>
-                          <th className="hidden sm:table-cell">{t('commissions.shopShare')}</th>
+                          <th>{t('commissions.shopShare')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -177,7 +176,7 @@ export default function Reports() {
                             <td className="tabular-nums font-bold text-violet-600 dark:text-violet-400">
                               {money(row.earnings)}
                             </td>
-                            <td className="hidden sm:table-cell text-end tabular-nums text-emerald-600 dark:text-emerald-400">
+                            <td className="text-end tabular-nums text-emerald-600 dark:text-emerald-400">
                               {money(row.shopShare)}
                             </td>
                           </tr>
@@ -238,20 +237,6 @@ export default function Reports() {
                   <StatCard label={t('nav.barbers')} value={formatNumber(data.totals.barberCount, lang)} accent="sky" />
                 </div>
 
-                <Card className="mb-4">
-                  <SectionHeader title={t('reports.comparison')} />
-                  <ComparisonBarChart
-                    data={data.branches.map((b) => ({ ...b, name: pick(b) }))}
-                    series={[
-                      { key: 'revenue', label: t('reports.totalRevenue') },
-                      { key: 'netProfit', label: t('reports.netProfit') },
-                      { key: 'expenses', label: t('reports.totalExpenses') },
-                    ]}
-                    height={340}
-                    formatter={money}
-                  />
-                </Card>
-
                 <Card className="!p-0 overflow-hidden">
                   <div className="table-wrap">
                     <table className="table">
@@ -259,11 +244,11 @@ export default function Reports() {
                         <tr>
                           <th>{t('common.branch')}</th>
                           <th>{t('reports.totalRevenue')}</th>
-                          <th className="hidden sm:table-cell">{t('reports.totalCommission')}</th>
-                          <th className="hidden md:table-cell">{t('reports.totalExpenses')}</th>
+                          <th>{t('reports.totalCommission')}</th>
+                          <th>{t('reports.totalExpenses')}</th>
                           <th>{t('reports.netProfit')}</th>
-                          <th className="hidden lg:table-cell">{t('nav.barbers')}</th>
-                          <th className="hidden xl:table-cell">{t('reports.revenuePerBarber')}</th>
+                          <th>{t('nav.barbers')}</th>
+                          <th>{t('reports.revenuePerBarber')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -274,19 +259,19 @@ export default function Reports() {
                               <p className="text-[10px] text-ink-500">{branch.code}</p>
                             </td>
                             <td className="font-bold tabular-nums">{money(branch.revenue)}</td>
-                            <td className="hidden sm:table-cell text-end tabular-nums text-gold-600 dark:text-gold-400">
+                            <td className="text-end tabular-nums text-gold-600 dark:text-gold-400">
                               {money(branch.commission)}
                             </td>
-                            <td className="hidden md:table-cell text-end tabular-nums text-rose-600 dark:text-rose-400">
+                            <td className="text-end tabular-nums text-rose-600 dark:text-rose-400">
                               {money(branch.expenses)}
                             </td>
                             <td className="font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
                               {money(branch.netProfit)}
                             </td>
-                            <td className="hidden lg:table-cell text-center tabular-nums">
+                            <td className="text-center tabular-nums">
                               {formatNumber(branch.barberCount, lang)}
                             </td>
-                            <td className="hidden xl:table-cell text-end tabular-nums">
+                            <td className="text-end tabular-nums">
                               {money(branch.revenuePerBarber)}
                             </td>
                           </tr>

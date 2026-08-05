@@ -10,7 +10,7 @@ export function AuthProvider({ children }) {
   const [permissions, setPermissions] = useState([]);
   const [branches, setBranches] = useState([]);
   const [activeBranchId, setActiveBranchIdState] = useState(
-    () => localStorage.getItem(BRANCH_KEY) || 'all',
+    () => sessionStorage.getItem(BRANCH_KEY) || 'all',
   );
   const [loading, setLoading] = useState(true);
 
@@ -27,7 +27,7 @@ export function AuthProvider({ children }) {
   );
 
   const loadSession = useCallback(async () => {
-    const token = localStorage.getItem(TOKEN_KEY);
+    const token = sessionStorage.getItem(TOKEN_KEY);
     if (!token) {
       setLoading(false);
       return;
@@ -39,8 +39,8 @@ export function AuthProvider({ children }) {
       setBranches(data.branches ?? []);
       applyPreferences(data.user);
     } catch {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(REFRESH_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(REFRESH_KEY);
     } finally {
       setLoading(false);
     }
@@ -54,8 +54,8 @@ export function AuthProvider({ children }) {
     async (email, password) => {
       const { data } = await api.post('/auth/login', { email, password });
 
-      localStorage.setItem(TOKEN_KEY, data.accessToken);
-      localStorage.setItem(REFRESH_KEY, data.refreshToken);
+      sessionStorage.setItem(TOKEN_KEY, data.accessToken);
+      sessionStorage.setItem(REFRESH_KEY, data.refreshToken);
 
       setUser(data.user);
       setPermissions(data.permissions ?? []);
@@ -65,7 +65,7 @@ export function AuthProvider({ children }) {
       // The owner starts on "all branches"; a cashier lands on theirs.
       const initialBranch =
         data.user.role === 'OWNER' ? 'all' : data.user.branchId ?? data.branches?.[0]?.id ?? 'all';
-      localStorage.setItem(BRANCH_KEY, initialBranch);
+      sessionStorage.setItem(BRANCH_KEY, initialBranch);
       setActiveBranchIdState(initialBranch);
 
       return data.user;
@@ -75,20 +75,20 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     try {
-      await api.post('/auth/logout', { refreshToken: localStorage.getItem(REFRESH_KEY) });
+      await api.post('/auth/logout', { refreshToken: sessionStorage.getItem(REFRESH_KEY) });
     } catch {
       // Logging out locally matters more than the server acknowledging it.
     }
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(REFRESH_KEY);
-    localStorage.removeItem(BRANCH_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(REFRESH_KEY);
+    sessionStorage.removeItem(BRANCH_KEY);
     setUser(null);
     setPermissions([]);
     setBranches([]);
   }, []);
 
   const setActiveBranchId = useCallback((branchId) => {
-    localStorage.setItem(BRANCH_KEY, branchId);
+    sessionStorage.setItem(BRANCH_KEY, branchId);
     setActiveBranchIdState(branchId);
   }, []);
 

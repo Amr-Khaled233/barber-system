@@ -171,9 +171,9 @@ export default function Invoices() {
                   <th>{t('invoices.invoiceNumber')}</th>
                   <th>{t('invoices.barber')}</th>
                   <th>{t('invoices.total')}</th>
-                  {canSeeCommission && <th className="hidden sm:table-cell">{t('invoices.commission')}</th>}
-                  <th className="hidden md:table-cell">{t('invoices.paymentMethod')}</th>
-                  <th className="hidden xl:table-cell">{t('common.date')}</th>
+                  {canSeeCommission && <th>{t('invoices.commission')}</th>}
+                  <th>{t('invoices.paymentMethod')}</th>
+                  <th>{t('common.date')}</th>
                   <th>{t('common.status')}</th>
                   <th>{t('common.actions')}</th>
                 </tr>
@@ -185,14 +185,14 @@ export default function Invoices() {
                     <td className="text-sm">{barberName(invoice.barber)}</td>
                     <td className="font-bold tabular-nums">{money(invoice.total)}</td>
                     {canSeeCommission && (
-                      <td className="hidden sm:table-cell tabular-nums text-gold-600 dark:text-gold-400">
+                      <td className="tabular-nums text-gold-600 dark:text-gold-400">
                         {money(invoice.commissionTotal)}
                       </td>
                     )}
-                    <td className="hidden md:table-cell text-sm">
+                    <td className="text-sm">
                       {t(`invoices.${invoice.paymentMethod}`)}
                     </td>
-                    <td className="hidden xl:table-cell text-xs text-ink-500">
+                    <td className="text-xs text-ink-500">
                       {formatDateTime(invoice.paidAt, lang)}
                     </td>
                     <td>
@@ -277,7 +277,7 @@ export default function Invoices() {
                     >
                       {initials(barber.fullName)}
                     </span>
-                    <span className="text-sm font-medium truncate">{barberName(barber)}</span>
+                    <span className="text-sm font-medium">{barberName(barber)}</span>
                     {selected && <Check size={15} className="ms-auto shrink-0 text-gold-600" />}
                   </button>
                 );

@@ -14,12 +14,12 @@ export const api = axios.create({
 
 // --------------------------------------------------------------- request
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem(TOKEN_KEY);
+  const token = sessionStorage.getItem(TOKEN_KEY);
   if (token) config.headers.Authorization = `Bearer ${token}`;
 
   // The active branch travels as a header so every request is scoped
   // consistently without threading it through each call site.
-  const branchId = localStorage.getItem(BRANCH_KEY);
+  const branchId = sessionStorage.getItem(BRANCH_KEY);
   if (branchId && branchId !== 'all') config.headers['X-Branch-Id'] = branchId;
 
   return config;
@@ -36,7 +36,7 @@ api.interceptors.response.use(
     // Attempt a single silent refresh, then replay the original request.
     if (error.response?.status === 401 && !original._retried) {
       original._retried = true;
-      const refreshToken = localStorage.getItem(REFRESH_KEY);
+      const refreshToken = sessionStorage.getItem(REFRESH_KEY);
 
       if (refreshToken) {
         try {
@@ -47,14 +47,21 @@ api.interceptors.response.use(
             });
 
           const { data } = await refreshing;
-          localStorage.setItem(TOKEN_KEY, data.accessToken);
-          localStorage.setItem(REFRESH_KEY, data.refreshToken);
+          sessionStorage.setItem(TOKEN_KEY, data.accessToken);
+          sessionStorage.setItem(REFRESH_KEY, data.refreshToken);
           original.headers.Authorization = `Bearer ${data.accessToken}`;
           return api(original);
         } catch {
-          localStorage.removeItem(TOKEN_KEY);
-          localStorage.removeItem(REFRESH_KEY);
-          if (!window.location.pathname.startsWith('/login')) {
+          sessionStorage.removeItem(TOKEN_KEY);
+          sessionStorage.removeItem(REFRESH_KEY);
+
+          // `/auth/me` is the silent probe the app runs on boot to see whether
+          // a stored token is still good. A stale one there is not an expired
+          // session the user should be warned about — it's just "not signed
+          // in", so let AuthContext fall through to the login screen quietly.
+          const isSessionProbe = original.url?.includes('/auth/me');
+
+          if (!isSessionProbe && !window.location.pathname.startsWith('/login')) {
             window.location.href = '/login?expired=1';
           }
         }

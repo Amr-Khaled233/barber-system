@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Users, Pencil, Ban, CheckCircle2, Trash2, Check, X, Info, Inbox } from 'lucide-react';
+import { Users, Pencil, Ban, CheckCircle2, Trash2, Check, X, Inbox } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext.jsx';
 import { useI18n } from '../i18n/index.jsx';
@@ -98,12 +98,6 @@ export default function Cashiers() {
     <>
       <PageHeader title={t('cashiers.title')} />
 
-      <div className="mb-4 flex items-start gap-2 rounded-lg bg-sky-50 dark:bg-sky-500/10
-                      border border-sky-200 dark:border-sky-500/20 px-3.5 py-3">
-        <Info size={16} className="text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
-        <p className="text-xs text-sky-800 dark:text-sky-300">{t('cashiers.hint')}</p>
-      </div>
-
       <div className="flex gap-1 mb-4 p-1 rounded-xl bg-ink-100 dark:bg-ink-800/60 w-fit">
         {[
           { key: 'active', label: t('cashiers.tabActive') },
@@ -147,10 +141,10 @@ export default function Cashiers() {
                 <thead>
                   <tr>
                     <th>{t('common.name')}</th>
-                    <th className="hidden md:table-cell">{t('common.phone')}</th>
-                    <th className="hidden lg:table-cell">{t('common.branch')}</th>
-                    <th className="hidden xl:table-cell">{t('cashiers.note')}</th>
-                    <th className="hidden sm:table-cell">{t('cashiers.requestedOn')}</th>
+                    <th>{t('common.phone')}</th>
+                    <th>{t('common.branch')}</th>
+                    <th>{t('cashiers.note')}</th>
+                    <th>{t('cashiers.requestedOn')}</th>
                     <th>{t('common.actions')}</th>
                   </tr>
                 </thead>
@@ -161,21 +155,21 @@ export default function Cashiers() {
                         <div className="flex items-center gap-3">
                           <Avatar name={user.fullName} size="sm" />
                           <div className="min-w-0">
-                            <p className="font-semibold truncate">{displayName(user)}</p>
-                            <p className="text-[11px] text-ink-500 truncate" dir="ltr">
+                            <p className="font-semibold">{displayName(user)}</p>
+                            <p className="text-[11px] text-ink-500" dir="ltr">
                               {user.email}
                             </p>
                           </div>
                         </div>
                       </td>
-                      <td className="hidden md:table-cell text-sm" dir="ltr">{user.phone ?? '—'}</td>
-                      <td className="hidden lg:table-cell text-sm text-ink-500">
+                      <td className="text-sm" dir="ltr">{user.phone ?? '—'}</td>
+                      <td className="text-sm text-ink-500">
                         {pick(user.branch)}
                       </td>
-                      <td className="hidden xl:table-cell text-xs text-ink-500 max-w-[220px] truncate">
+                      <td className="text-xs text-ink-500">
                         {user.requestNote ?? '—'}
                       </td>
-                      <td className="hidden sm:table-cell text-xs text-ink-500">
+                      <td className="text-xs text-ink-500">
                         {formatDate(user.createdAt, lang)}
                       </td>
                       <td>
@@ -221,9 +215,9 @@ export default function Cashiers() {
                 <thead>
                   <tr>
                     <th>{t('common.name')}</th>
-                    <th className="hidden md:table-cell">{t('common.phone')}</th>
-                    <th className="hidden lg:table-cell">{t('common.branch')}</th>
-                    <th className="hidden xl:table-cell">{t('cashiers.lastLogin')}</th>
+                    <th>{t('common.phone')}</th>
+                    <th>{t('common.branch')}</th>
+                    <th>{t('cashiers.lastLogin')}</th>
                     <th>{t('common.status')}</th>
                     <th>{t('common.actions')}</th>
                   </tr>
@@ -235,18 +229,18 @@ export default function Cashiers() {
                         <div className="flex items-center gap-3">
                           <Avatar name={user.fullName} size="sm" />
                           <div className="min-w-0">
-                            <p className="font-semibold truncate">{displayName(user)}</p>
-                            <p className="text-[11px] text-ink-500 truncate" dir="ltr">
+                            <p className="font-semibold">{displayName(user)}</p>
+                            <p className="text-[11px] text-ink-500" dir="ltr">
                               {user.email}
                             </p>
                           </div>
                         </div>
                       </td>
-                      <td className="hidden md:table-cell text-sm" dir="ltr">{user.phone ?? '—'}</td>
-                      <td className="hidden lg:table-cell text-sm text-ink-500">
+                      <td className="text-sm" dir="ltr">{user.phone ?? '—'}</td>
+                      <td className="text-sm text-ink-500">
                         {pick(user.branch)}
                       </td>
-                      <td className="hidden xl:table-cell text-xs text-ink-500">
+                      <td className="text-xs text-ink-500">
                         {user.lastLoginAt ? formatDateTime(user.lastLoginAt, lang) : '—'}
                       </td>
                       <td>

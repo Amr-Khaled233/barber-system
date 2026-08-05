@@ -149,7 +149,7 @@ async function collectExportData(req, type) {
         title: 'Service Sales Report',
         columns: [
           { header: 'Service', key: 'name', width: 28 },
-          { header: 'Service (AR)', key: 'nameAr', width: 28 },
+          { header: 'Service (AR)', key: 'nameAr', width: 28, arabicOnly: true },
           { header: 'Times Sold', key: 'quantity', width: 14, align: 'right' },
           { header: 'Revenue', key: 'revenue', width: 16, numFmt: CURRENCY_FMT, align: 'right' },
         ],
@@ -239,6 +239,10 @@ router.get(
     });
 
     if (format === 'pdf') {
+      // Arabic-only columns carry nothing a Latin-font PDF can render, so drop
+      // them entirely instead of printing a column of dashes.
+      const pdfColumns = data.columns.filter((c) => !c.arabicOnly);
+
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}.pdf"`);
 
@@ -256,7 +260,7 @@ router.get(
           title: data.title,
           subtitle,
           meta,
-          sections: [{ title: data.title, columns: data.columns, rows: data.rows, totals: data.totals }],
+          sections: [{ title: data.title, columns: pdfColumns, rows: data.rows, totals: data.totals }],
         },
         res,
       );
