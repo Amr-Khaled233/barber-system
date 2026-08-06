@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { CalendarCheck, ChevronLeft, ChevronRight, Check } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext.jsx';
@@ -20,7 +20,7 @@ const STATUSES = ['PRESENT', 'LATE', 'ABSENT', 'OFF'];
 export default function Attendance() {
   const { can } = useAuth();
   const { t, lang } = useI18n();
-  const { post, loading: saving } = useMutation();
+  const { post } = useMutation();
   const { toast, showToast, dismissToast } = useToast();
 
   const [tab, setTab] = useState('day');
@@ -40,27 +40,132 @@ export default function Attendance() {
 
   const displayName = (b) => (lang === 'ar' ? b.fullNameAr || b.fullName : b.fullName);
 
+  /**
+   * What the user has typed but not yet committed, keyed by barber.
+   *
+   * The text fields are uncontrolled by the server on purpose. Reading their
+   * value straight off `roster` meant every keystroke had to make a round trip
+   * before the character appeared, and the reply would arrive and overwrite
+   * whatever had been typed in the meantime — the field fought back as you
+   * used it. Now typing only touches this draft, and the server hears about it
+   * once, when you leave the field.
+   */
+  const [drafts, setDrafts] = useState({});
+  const [pending, setPending] = useState(null);
+
+  // The summary is a different tab, so refresh it when it comes into view
+  // rather than after every edit.
+  const summaryStale = useRef(false);
+
+  const draftOf = (row, field) => drafts[row.barberId]?.[field] ?? row[field] ?? '';
+
+  const setDraft = (barberId, field, value) =>
+    setDrafts((prev) => ({ ...prev, [barberId]: { ...prev[barberId], [field]: value } }));
+
+  const clearDraft = (barberId) =>
+    setDrafts((prev) => {
+      const { [barberId]: _dropped, ...rest } = prev;
+      return rest;
+    });
+
+  /** Patch the one row in place — a full refetch would rebuild the table. */
+  const applyRecord = (barberId, record) =>
+    day.setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            roster: prev.roster.map((r) =>
+              r.barberId === barberId
+                ? {
+                    ...r,
+                    status: record.status,
+                    checkIn: record.checkIn,
+                    checkOut: record.checkOut,
+                    minutesLate: record.minutesLate,
+                    note: record.note,
+                    recordedBy: record.recordedBy,
+                  }
+                : r,
+            ),
+          }
+        : prev,
+    );
+
   const save = async (barberId, patch) => {
     const current = roster.find((r) => r.barberId === barberId);
+    const draft = drafts[barberId] ?? {};
     const status = patch.status ?? current.status ?? 'PRESENT';
+
+    // Whatever is on screen right now — the draft where one exists, the saved
+    // value otherwise — plus this change on top.
+    const value = (field) => {
+      if (patch[field] !== undefined) return patch[field];
+      if (draft[field] !== undefined) return draft[field];
+      return current[field];
+    };
+
+    /**
+     * Whether to pin the delay to a number or let the server work it out.
+     *
+     * A figure the user typed always goes up. A figure already on the record
+     * is kept too, so editing the check-out doesn't silently discard it — but
+     * not when the check-in itself is being changed, because the whole point
+     * of a new arrival time is a new delay.
+     */
+    const typedLate = patch.minutesLate ?? draft.minutesLate;
+    const minutesLate =
+      typedLate !== undefined ? typedLate
+      : patch.checkIn !== undefined || draft.checkIn !== undefined ? undefined
+      : current.minutesLate;
+
+    setPending(barberId);
     try {
-      await post('/attendance', {
+      const { record } = await post('/attendance', {
         barberId,
         workDate: date,
         status,
-        checkIn: patch.checkIn !== undefined ? patch.checkIn || null : current.checkIn,
-        checkOut: patch.checkOut !== undefined ? patch.checkOut || null : current.checkOut,
-        // Sending nothing lets the server work the delay out from the
+        checkIn: value('checkIn') || null,
+        checkOut: value('checkOut') || null,
+        // Leaving this out lets the server work the delay out from the
         // check-in; an explicit number overrides it.
-        ...(status === 'LATE' && patch.minutesLate !== undefined
-          ? { minutesLate: patch.minutesLate === '' ? null : Number(patch.minutesLate) }
+        ...(status === 'LATE' && minutesLate !== undefined && minutesLate !== null
+          ? { minutesLate: minutesLate === '' ? null : Number(minutesLate) }
           : {}),
       });
-      day.reload();
-      summary.reload();
+      applyRecord(barberId, record);
+      clearDraft(barberId);
+      summaryStale.current = true;
     } catch (err) {
+      clearDraft(barberId); // put the saved values back on screen
       showToast(err.friendlyMessage ?? t('common.error'), 'error');
+    } finally {
+      setPending(null);
     }
+  };
+
+  /** Only send it if the field actually changed. */
+  const commit = (row, field) => {
+    const typed = drafts[row.barberId]?.[field];
+    if (typed === undefined) return;
+
+    // Compare as text: the number field hands back "90" for a stored 90.
+    const saved = row[field] == null ? '' : String(row[field]);
+    if (String(typed) === saved) {
+      clearDraft(row.barberId);
+      return;
+    }
+    save(row.barberId, { [field]: typed });
+  };
+
+  // A half-typed value belongs to the day it was typed on.
+  useEffect(() => setDrafts({}), [date]);
+
+  const openTab = (key) => {
+    if (key === 'summary' && summaryStale.current) {
+      summaryStale.current = false;
+      summary.reload();
+    }
+    setTab(key);
   };
 
   const Prev = lang === 'ar' ? ChevronRight : ChevronLeft;
@@ -77,7 +182,7 @@ export default function Attendance() {
         ].map((item) => (
           <button
             key={item.key}
-            onClick={() => setTab(item.key)}
+            onClick={() => openTab(item.key)}
             className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
               tab === item.key
                 ? 'bg-white dark:bg-ink-900 shadow-sm'
@@ -126,7 +231,10 @@ export default function Attendance() {
             </div>
           </Card>
 
-          {day.loading ? (
+          {/* Only the first load gets a skeleton. Swapping the table out for
+              one on every background refresh is what made the screen look
+              like it was reloading under you. */}
+          {day.loading && !day.data ? (
             <LoadingBlock rows={4} />
           ) : day.error ? (
             <ErrorBlock message={day.error} onRetry={day.reload} />
@@ -176,7 +284,7 @@ export default function Attendance() {
                                 {STATUSES.map((status) => (
                                   <button
                                     key={status}
-                                    disabled={saving}
+                                    disabled={pending === row.barberId}
                                     onClick={() => save(row.barberId, { status })}
                                     className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
                                       row.status === status
@@ -202,8 +310,9 @@ export default function Attendance() {
                                 type="time"
                                 className="input !w-32 !py-1.5 text-sm"
                                 disabled={off}
-                                value={row.checkIn ?? ''}
-                                onChange={(e) => save(row.barberId, { checkIn: e.target.value })}
+                                value={draftOf(row, 'checkIn')}
+                                onChange={(e) => setDraft(row.barberId, 'checkIn', e.target.value)}
+                                onBlur={() => commit(row, 'checkIn')}
                               />
                             ) : (
                               <span className="tabular-nums" dir="ltr">{row.checkIn ?? '—'}</span>
@@ -216,8 +325,9 @@ export default function Attendance() {
                                 type="time"
                                 className="input !w-32 !py-1.5 text-sm"
                                 disabled={off}
-                                value={row.checkOut ?? ''}
-                                onChange={(e) => save(row.barberId, { checkOut: e.target.value })}
+                                value={draftOf(row, 'checkOut')}
+                                onChange={(e) => setDraft(row.barberId, 'checkOut', e.target.value)}
+                                onBlur={() => commit(row, 'checkOut')}
                               />
                             ) : (
                               <span className="tabular-nums" dir="ltr">{row.checkOut ?? '—'}</span>
@@ -233,9 +343,13 @@ export default function Attendance() {
                                     min={0}
                                     max={1440}
                                     className="input !w-20 !py-1.5 text-sm tabular-nums"
-                                    value={row.minutesLate ?? ''}
+                                    value={draftOf(row, 'minutesLate')}
                                     placeholder={row.opensAt ? '—' : ''}
-                                    onChange={(e) => save(row.barberId, { minutesLate: e.target.value })}
+                                    onChange={(e) =>
+                                      setDraft(row.barberId, 'minutesLate', e.target.value)
+                                    }
+                                    onBlur={() => commit(row, 'minutesLate')}
+                                    onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
                                   />
                                   <span className="text-[11px] text-ink-500">{t('attendance.minutes')}</span>
                                 </div>
