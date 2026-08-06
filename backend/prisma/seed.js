@@ -37,7 +37,49 @@ function seedConnectionUrl() {
   }
 }
 
-const prisma = new PrismaClient({ datasources: { db: { url: seedConnectionUrl() } } });
+/**
+ * Managed Postgres (Neon and friends) parks the compute when it goes quiet and
+ * hangs up on connections it decides have been open long enough. Mid-seed that
+ * surfaces as P1017 "Server has closed the connection" — the write never
+ * landed, but nothing is wrong with it. Prisma opens a fresh connection on the
+ * next attempt, so simply trying again works.
+ *
+ * The seed is not idempotent, so a drop here means starting the whole reset
+ * over. Retrying the individual write is much cheaper.
+ */
+const RETRYABLE = new Set([
+  'P1017', // server closed the connection
+  'P1001', // can't reach the server (compute waking up)
+  'P2024', // timed out waiting for a connection from the pool
+]);
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const retrying = new PrismaClient({
+  datasources: { db: { url: seedConnectionUrl() } },
+}).$extends({
+  query: {
+    async $allOperations({ args, query }) {
+      let lastError;
+
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        try {
+          return await query(args);
+        } catch (error) {
+          if (!RETRYABLE.has(error?.code)) throw error;
+          lastError = error;
+          // Back off a little; a suspended compute needs a moment to wake.
+          await wait(500 * 2 ** attempt);
+          console.warn(`  … ${error.code}, retrying (${attempt + 1}/5)`);
+        }
+      }
+
+      throw lastError;
+    },
+  },
+});
+
+const prisma = retrying;
 
 /**
  * How many days of trading history to generate. Each day costs a handful of
