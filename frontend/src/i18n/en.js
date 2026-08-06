@@ -350,7 +350,6 @@ export default {
     forbidden: 'You do not have permission to view this page',
     notFound: 'Page not found',
     goHome: 'Go to dashboard',
-    sessionExpired: 'Your session expired. Please sign in again.',
     networkError: 'Cannot reach the server. Check your connection.',
   },
 };

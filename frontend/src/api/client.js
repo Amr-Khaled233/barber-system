@@ -55,14 +55,11 @@ api.interceptors.response.use(
           sessionStorage.removeItem(TOKEN_KEY);
           sessionStorage.removeItem(REFRESH_KEY);
 
-          // `/auth/me` is the silent probe the app runs on boot to see whether
-          // a stored token is still good. A stale one there is not an expired
-          // session the user should be warned about — it's just "not signed
-          // in", so let AuthContext fall through to the login screen quietly.
-          const isSessionProbe = original.url?.includes('/auth/me');
-
-          if (!isSessionProbe && !window.location.pathname.startsWith('/login')) {
-            window.location.href = '/login?expired=1';
+          // A token we could not refresh just means "not signed in". Send the
+          // user to the login screen without an explanation banner — being
+          // told the session expired helps nobody and reads like a fault.
+          if (!window.location.pathname.startsWith('/login')) {
+            window.location.href = '/login';
           }
         }
       }
