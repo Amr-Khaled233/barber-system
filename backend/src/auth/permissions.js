@@ -55,6 +55,10 @@ const CASHIER_PERMISSIONS = [
   P.SERVICE_VIEW,
   P.INVOICE_VIEW,
   P.INVOICE_CREATE,
+  // The cashier is the one actually behind the counter when barbers arrive,
+  // so they record attendance. The owner may not be on site at all.
+  P.ATTENDANCE_VIEW,
+  P.ATTENDANCE_MANAGE,
 ];
 
 export const ROLE_PERMISSIONS = {

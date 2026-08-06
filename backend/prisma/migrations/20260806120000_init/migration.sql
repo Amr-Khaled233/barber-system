@@ -129,6 +129,7 @@ CREATE TABLE "attendance" (
     "status" "AttendanceStatus" NOT NULL DEFAULT 'PRESENT',
     "checkIn" TEXT,
     "checkOut" TEXT,
+    "minutesLate" INTEGER,
     "note" TEXT,
     "recordedBy" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,

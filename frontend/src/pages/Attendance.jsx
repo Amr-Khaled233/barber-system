@@ -42,13 +42,19 @@ export default function Attendance() {
 
   const save = async (barberId, patch) => {
     const current = roster.find((r) => r.barberId === barberId);
+    const status = patch.status ?? current.status ?? 'PRESENT';
     try {
       await post('/attendance', {
         barberId,
         workDate: date,
-        status: patch.status ?? current.status ?? 'PRESENT',
+        status,
         checkIn: patch.checkIn !== undefined ? patch.checkIn || null : current.checkIn,
         checkOut: patch.checkOut !== undefined ? patch.checkOut || null : current.checkOut,
+        // Sending nothing lets the server work the delay out from the
+        // check-in; an explicit number overrides it.
+        ...(status === 'LATE' && patch.minutesLate !== undefined
+          ? { minutesLate: patch.minutesLate === '' ? null : Number(patch.minutesLate) }
+          : {}),
       });
       day.reload();
       summary.reload();
@@ -138,6 +144,7 @@ export default function Attendance() {
                       <th>{t('common.status')}</th>
                       <th>{t('attendance.checkIn')}</th>
                       <th>{t('attendance.checkOut')}</th>
+                      <th>{t('attendance.lateByShort')}</th>
                       <th>{t('attendance.recordedBy')}</th>
                     </tr>
                   </thead>
@@ -217,6 +224,31 @@ export default function Attendance() {
                             )}
                           </td>
 
+                          <td>
+                            {row.status === 'LATE' ? (
+                              canEdit ? (
+                                <div className="flex items-center gap-1.5">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={1440}
+                                    className="input !w-20 !py-1.5 text-sm tabular-nums"
+                                    value={row.minutesLate ?? ''}
+                                    placeholder={row.opensAt ? '—' : ''}
+                                    onChange={(e) => save(row.barberId, { minutesLate: e.target.value })}
+                                  />
+                                  <span className="text-[11px] text-ink-500">{t('attendance.minutes')}</span>
+                                </div>
+                              ) : (
+                                <span className="tabular-nums">
+                                  {row.minutesLate ?? 0} {t('attendance.minutes')}
+                                </span>
+                              )
+                            ) : (
+                              <span className="text-ink-400">—</span>
+                            )}
+                          </td>
+
                           <td className="text-xs text-ink-500">{row.recordedBy ?? '—'}</td>
                         </tr>
                       );
@@ -252,6 +284,8 @@ export default function Attendance() {
                       <th>{t('attendance.statusLATE')}</th>
                       <th>{t('attendance.statusABSENT')}</th>
                       <th>{t('attendance.statusOFF')}</th>
+                      <th>{t('attendance.totalLate')}</th>
+                      <th>{t('attendance.avgLate')}</th>
                       <th>{t('attendance.rate')}</th>
                     </tr>
                   </thead>
@@ -274,6 +308,16 @@ export default function Attendance() {
                         <td className="tabular-nums text-amber-600 dark:text-amber-400">{row.late}</td>
                         <td className="tabular-nums text-red-600 dark:text-red-400">{row.absent}</td>
                         <td className="tabular-nums text-ink-500">{row.off}</td>
+                        <td className="tabular-nums">
+                          {row.totalLateMinutes
+                            ? `${row.totalLateMinutes} ${t('attendance.minutes')}`
+                            : '—'}
+                        </td>
+                        <td className="tabular-nums">
+                          {row.averageLateMinutes
+                            ? `${row.averageLateMinutes} ${t('attendance.minutes')}`
+                            : '—'}
+                        </td>
                         <td>
                           <div className="inline-flex items-center gap-2">
                             <div className="w-16 h-1.5 rounded-full bg-ink-200 dark:bg-ink-700 overflow-hidden">

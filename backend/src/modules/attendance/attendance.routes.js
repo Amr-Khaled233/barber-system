@@ -19,12 +19,34 @@ const router = Router();
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+const toMinutes = (hhmm) => {
+  const [h, m] = String(hhmm).split(':').map(Number);
+  return h * 60 + m;
+};
+
+/**
+ * How late someone was, in minutes.
+ *
+ * An explicit figure always wins — the owner may know the shift started
+ * earlier, or that the delay was agreed. Otherwise measure the check-in
+ * against the branch's opening time. Arriving before opening is not late, so
+ * the floor is zero.
+ */
+function resolveMinutesLate(entry, barber) {
+  if (entry.minutesLate !== undefined && entry.minutesLate !== null) return entry.minutesLate;
+  if (!entry.checkIn || !barber.branch?.openingTime) return null;
+  return Math.max(0, toMinutes(entry.checkIn) - toMinutes(barber.branch.openingTime));
+}
+
 const entrySchema = z.object({
   barberId: z.string().uuid(),
   workDate: z.coerce.date(),
   status: z.enum(['PRESENT', 'LATE', 'ABSENT', 'OFF']).default('PRESENT'),
   checkIn: z.string().regex(HHMM).nullable().optional(),
   checkOut: z.string().regex(HHMM).nullable().optional(),
+  /// Minutes late. Omit it and the server works it out from the check-in
+  /// against the branch's opening time.
+  minutesLate: z.coerce.number().int().min(0).max(1440).nullable().optional(),
   note: z.string().max(255).optional(),
 });
 
@@ -44,7 +66,7 @@ router.get(
       prisma.barber.findMany({
         where: { isActive: true },
         orderBy: { fullName: 'asc' },
-        include: { branch: { select: { id: true, name: true, nameAr: true } } },
+        include: { branch: { select: { id: true, name: true, nameAr: true, openingTime: true } } },
       }),
       prisma.attendance.findMany({ where: { workDate: day } }),
     ]);
@@ -61,10 +83,12 @@ router.get(
           fullNameAr: barber.fullNameAr,
           phone: barber.phone,
           branch: barber.branch,
+          opensAt: barber.branch?.openingTime ?? null,
           // null until someone records the day
           status: record?.status ?? null,
           checkIn: record?.checkIn ?? null,
           checkOut: record?.checkOut ?? null,
+          minutesLate: record?.minutesLate ?? null,
           note: record?.note ?? null,
           recordedBy: record?.recordedBy ?? null,
         };
@@ -97,11 +121,15 @@ router.get(
       const late = count('LATE');
       const marked = own.length;
 
+      const lateMinutes = own.reduce((sum, r) => sum + (r.minutesLate ?? 0), 0);
+
       return {
         barberId: barber.id,
         fullName: barber.fullName,
         fullNameAr: barber.fullNameAr,
         daysRecorded: marked,
+        totalLateMinutes: lateMinutes,
+        averageLateMinutes: late ? Math.round(lateMinutes / late) : 0,
         present,
         late,
         absent: count('ABSENT'),
@@ -128,7 +156,10 @@ router.post(
     const { barberId, workDate, ...rest } = req.body;
     const day = dateOnly(workDate);
 
-    const barber = await prisma.barber.findFirst({ where: { id: barberId } });
+    const barber = await prisma.barber.findFirst({
+      where: { id: barberId },
+      include: { branch: { select: { openingTime: true } } },
+    });
     if (!barber) throw notFound('Barber not found in your branch');
 
     const existing = await prisma.attendance.findFirst({
@@ -146,6 +177,7 @@ router.post(
       status: rest.status,
       note: rest.note ?? null,
       ...times,
+      minutesLate: rest.status === 'LATE' ? resolveMinutesLate(rest, barber) : null,
       recordedBy: req.user.fullName,
     };
 
@@ -162,7 +194,12 @@ router.post(
       entityId: record.id,
       branchId: barber.branchId,
       before: existing ? { status: existing.status, checkIn: existing.checkIn } : null,
-      after: { status: record.status, checkIn: record.checkIn, checkOut: record.checkOut },
+      after: {
+        status: record.status,
+        checkIn: record.checkIn,
+        checkOut: record.checkOut,
+        minutesLate: record.minutesLate,
+      },
     });
 
     res.json({ record });

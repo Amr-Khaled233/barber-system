@@ -338,6 +338,7 @@ async function main() {
           checkIn: away
             ? null
             : `${status === 'LATE' ? 11 : 10}:${String(randInt(0, 55)).padStart(2, '0')}`,
+          minutesLate: status === 'LATE' ? randInt(10, 75) : null,
           checkOut: away ? null : `2${randInt(0, 2)}:${String(randInt(0, 55)).padStart(2, '0')}`,
           recordedBy: 'System Owner',
         });

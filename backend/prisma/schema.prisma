@@ -251,6 +251,12 @@ model Attendance {
   status   AttendanceStatus @default(PRESENT)
   checkIn  String? // "HH:mm" — what the owner writes down, not a timestamp
   checkOut String?
+
+  /// How late they were, in minutes. Suggested from the check-in against the
+  /// branch's opening time, but the owner has the final say — so it is stored
+  /// rather than derived on read.
+  minutesLate Int?
+
   note     String?
 
   recordedBy String?
