@@ -6,7 +6,7 @@ import { num, round2 } from '../utils/helpers.js';
  * line at the moment of sale. A later rate change can therefore never rewrite
  * what someone already earned.
  */
-export async function buildInvoiceLines({ branchId, barberId, items }) {
+export async function buildInvoiceLines({ branchId, barberId, items, chargedTotal }) {
   const barber = await rawPrisma.barber.findFirst({
     where: { id: barberId, branchId },
     select: { id: true, commissionPercent: true, isActive: true },
@@ -63,7 +63,43 @@ export async function buildInvoiceLines({ branchId, barberId, items }) {
     });
   }
 
-  return { lines, subtotal, commissionTotal };
+  // No adjustment: what was charged is the list price.
+  if (chargedTotal === undefined || chargedTotal === null || chargedTotal === subtotal) {
+    return { lines, subtotal, total: subtotal, commissionTotal };
+  }
+
+  /**
+   * The cashier changed the amount actually charged. Spread the difference
+   * across the lines in proportion to their price, so:
+   *
+   *   • the line totals still add up to exactly what was collected — reports
+   *     built on lines and reports built on invoice totals cannot disagree;
+   *   • commission is earned on money that actually came in, so a discount is
+   *     shared between the barber and the shop rather than falling entirely
+   *     on one of them.
+   *
+   * `unitPrice` keeps the list price, so the invoice still records what the
+   * service costs and what was given away.
+   */
+  const total = round2(chargedTotal);
+  const ratio = subtotal > 0 ? total / subtotal : 0;
+
+  let allocated = 0;
+  let adjustedCommission = 0;
+
+  lines.forEach((line, index) => {
+    const isLast = index === lines.length - 1;
+    // The last line absorbs the rounding remainder, so the parts always sum
+    // back to the total exactly.
+    const share = isLast ? round2(total - allocated) : round2(line.lineTotal * ratio);
+    allocated = round2(allocated + share);
+
+    line.lineTotal = share;
+    line.commissionAmount = round2((share * line.commissionPercent) / 100);
+    adjustedCommission = round2(adjustedCommission + line.commissionAmount);
+  });
+
+  return { lines, subtotal, total, commissionTotal: adjustedCommission };
 }
 
 /**

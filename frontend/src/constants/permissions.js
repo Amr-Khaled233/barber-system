@@ -21,6 +21,9 @@ export const P = {
   INVOICE_CREATE: 'invoice.create',
   INVOICE_REFUND: 'invoice.refund',
 
+  ATTENDANCE_VIEW: 'attendance.view',
+  ATTENDANCE_MANAGE: 'attendance.manage',
+
   EXPENSE_MANAGE: 'expense.manage',
   REPORT_VIEW: 'report.view',
   REPORT_COMMISSION: 'report.commission',

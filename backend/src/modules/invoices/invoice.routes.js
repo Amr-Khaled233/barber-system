@@ -25,6 +25,9 @@ const createSchema = z.object({
       }),
     )
     .min(1),
+  /// What the customer actually pays. Defaults to the list total; set it
+  /// lower to apply a discount.
+  total: z.coerce.number().min(0).optional(),
   paymentMethod: z.enum(['CASH', 'CARD', 'TRANSFER', 'WALLET']).default('CASH'),
   note: z.string().max(255).optional(),
   branchId: z.string().uuid().optional(),
@@ -32,10 +35,15 @@ const createSchema = z.object({
 
 /** Cashiers see the sale but not the commission split. */
 function shape(invoice, { includeCommission = true } = {}) {
+  const subtotal = num(invoice.subtotal);
+  const total = num(invoice.total);
+
   const base = {
     ...invoice,
-    subtotal: num(invoice.subtotal),
-    total: num(invoice.total),
+    subtotal,
+    total,
+    // Derived rather than stored: both figures are already on the row.
+    discount: Math.round((subtotal - total) * 100) / 100,
     commissionTotal: num(invoice.commissionTotal),
     shopTotal: num(invoice.shopTotal),
     items: invoice.items?.map((i) => ({
@@ -164,7 +172,7 @@ router.post(
       throw forbidden('Select a specific branch first');
     }
 
-    const { barberId, items, paymentMethod, note } = req.body;
+    const { barberId, items, paymentMethod, note, total: chargedTotal } = req.body;
 
     const barber = await rawPrisma.barber.findFirst({
       where: { id: barberId, branchId },
@@ -173,11 +181,16 @@ router.post(
     if (!barber) throw badRequest('Barber is not part of this branch');
     if (!barber.isActive) throw badRequest('That barber is no longer active');
 
-    const { lines, subtotal, commissionTotal } = await buildInvoiceLines({
+    const { lines, subtotal, total, commissionTotal } = await buildInvoiceLines({
       branchId,
       barberId,
       items,
+      chargedTotal,
     });
+
+    if (chargedTotal !== undefined && chargedTotal > subtotal) {
+      throw badRequest('The charged amount cannot exceed the services total');
+    }
 
     const invoice = await rawPrisma.invoice.create({
       data: {
@@ -185,9 +198,9 @@ router.post(
         invoiceNumber: await nextInvoiceNumber(branchId),
         barberId,
         subtotal,
-        total: subtotal,
+        total,
         commissionTotal,
-        shopTotal: Math.round((subtotal - commissionTotal) * 100) / 100,
+        shopTotal: Math.round((total - commissionTotal) * 100) / 100,
         paymentMethod,
         note: note || null,
         status: 'PAID',
@@ -208,7 +221,7 @@ router.post(
       entityType: 'Invoice',
       entityId: invoice.id,
       branchId,
-      after: { invoiceNumber: invoice.invoiceNumber, total: subtotal, barberId },
+      after: { invoiceNumber: invoice.invoiceNumber, subtotal, total, barberId },
     });
 
     res.status(201).json({

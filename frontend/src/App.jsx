@@ -15,6 +15,7 @@ import Dashboard from './pages/Dashboard.jsx';
 import Invoices from './pages/Invoices.jsx';
 import Barbers from './pages/Barbers.jsx';
 import Commissions from './pages/Commissions.jsx';
+import Attendance from './pages/Attendance.jsx';
 import Services from './pages/Services.jsx';
 import Branches from './pages/Branches.jsx';
 import Cashiers from './pages/Cashiers.jsx';
@@ -101,6 +102,10 @@ function AppRoutes() {
         <Route
           path="commissions"
           element={<RequirePermission permission={P.REPORT_COMMISSION}><Commissions /></RequirePermission>}
+        />
+        <Route
+          path="attendance"
+          element={<RequirePermission permission={P.ATTENDANCE_VIEW}><Attendance /></RequirePermission>}
         />
         <Route
           path="services"

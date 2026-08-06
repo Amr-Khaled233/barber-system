@@ -30,6 +30,10 @@ export const P = {
   INVOICE_CREATE: 'invoice.create',
   INVOICE_REFUND: 'invoice.refund',
 
+  // Attendance
+  ATTENDANCE_VIEW: 'attendance.view',
+  ATTENDANCE_MANAGE: 'attendance.manage',
+
   // Money & reporting
   EXPENSE_MANAGE: 'expense.manage',
   REPORT_VIEW: 'report.view',

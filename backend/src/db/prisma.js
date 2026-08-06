@@ -11,6 +11,7 @@ const BRANCH_SCOPED_MODELS = new Set([
   'ServiceCategory',
   'Service',
   'Invoice',
+  'Attendance',
   'Expense',
   'AuditLog',
 ]);
@@ -41,12 +42,23 @@ function branchFilter(branchIds) {
 
 /**
  * Merge the tenant restriction into an existing `where` without letting the
- * caller widen it: the injected condition is ANDed on top.
+ * caller widen it.
+ *
+ * The restriction is merged at the top level rather than nested under `AND`.
+ * Top-level keys are ANDed by Prisma either way, so the guarantee is the same
+ * — but `update` and `delete` require a unique field (`id`, or a compound
+ * unique) to sit at the top level of `where`, and an `AND` wrapper hides it,
+ * failing the call outright.
+ *
+ * The one case that still has to nest: a caller who already constrained
+ * `branchId`. Overwriting theirs could *widen* the query, so those are ANDed
+ * and the narrower of the two wins.
  */
 function scopeWhere(where, branchIds) {
   const restriction = { branchId: branchFilter(branchIds) };
   if (!where || Object.keys(where).length === 0) return restriction;
-  return { AND: [where, restriction] };
+  if (where.branchId !== undefined) return { AND: [where, restriction] };
+  return { ...where, ...restriction };
 }
 
 function stampBranch(data, branchIds) {

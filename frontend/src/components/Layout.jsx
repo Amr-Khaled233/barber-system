@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Building2, Scissors, Users, Receipt, Percent,
   BarChart3, Wallet, LogOut, Menu, X, Sun, Moon, Languages,
-  ChevronDown, Check, Tag,
+  ChevronDown, Check, Tag, CalendarCheck,
 } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext.jsx';
@@ -18,6 +18,7 @@ const NAV_ITEMS = [
   { to: '/invoices', key: 'invoices', icon: Receipt, permission: P.INVOICE_VIEW },
   { to: '/barbers', key: 'barbers', icon: Scissors, permission: P.BARBER_MANAGE },
   { to: '/commissions', key: 'commissions', icon: Percent, permission: P.REPORT_COMMISSION },
+  { to: '/attendance', key: 'attendance', icon: CalendarCheck, permission: P.ATTENDANCE_VIEW },
   { to: '/services', key: 'services', icon: Tag, permission: P.SERVICE_VIEW },
   { to: '/branches', key: 'branches', icon: Building2, permission: P.BRANCH_MANAGE },
   { to: '/cashiers', key: 'cashiers', icon: Users, permission: P.USER_VIEW, badge: true },

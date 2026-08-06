@@ -76,7 +76,7 @@ export const STATUS_STYLES = {
   PRESENT: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400',
   LATE: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400',
   ABSENT: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-400',
-  ON_LEAVE: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-400',
+  OFF: 'bg-ink-200 text-ink-600 dark:bg-ink-700 dark:text-ink-300',
 };
 
 export const CHART_COLORS = [

@@ -318,6 +318,33 @@ async function main() {
       },
     });
     console.log('  ✔ 1 pending cashier request');
+
+    // A fortnight of attendance so the screen opens with something in it.
+    const attendance = [];
+    for (let back = Math.min(HISTORY_DAYS, 14); back >= 0; back -= 1) {
+      const d = new Date();
+      d.setDate(d.getDate() - back);
+      if (d.getDay() === 5) continue; // Friday closed
+
+      for (const barber of barbers) {
+        const roll = Math.random();
+        const status = roll < 0.07 ? 'ABSENT' : roll < 0.2 ? 'LATE' : 'PRESENT';
+        const away = status === 'ABSENT';
+        attendance.push({
+          branchId: branch.id,
+          barberId: barber.id,
+          workDate: new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())),
+          status,
+          checkIn: away
+            ? null
+            : `${status === 'LATE' ? 11 : 10}:${String(randInt(0, 55)).padStart(2, '0')}`,
+          checkOut: away ? null : `2${randInt(0, 2)}:${String(randInt(0, 55)).padStart(2, '0')}`,
+          recordedBy: 'System Owner',
+        });
+      }
+    }
+    await prisma.attendance.createMany({ data: attendance, skipDuplicates: true });
+    console.log(`  ✔ ${attendance.length} attendance records`);
   }
 
   console.log('\n=== Seed complete ===\n');

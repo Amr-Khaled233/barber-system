@@ -8,6 +8,9 @@ CREATE TYPE "UserStatus" AS ENUM ('PENDING', 'ACTIVE', 'SUSPENDED', 'ARCHIVED');
 CREATE TYPE "InvoiceStatus" AS ENUM ('PAID', 'REFUNDED');
 
 -- CreateEnum
+CREATE TYPE "AttendanceStatus" AS ENUM ('PRESENT', 'LATE', 'ABSENT', 'OFF');
+
+-- CreateEnum
 CREATE TYPE "PaymentMethod" AS ENUM ('CASH', 'CARD', 'TRANSFER', 'WALLET');
 
 -- CreateEnum
@@ -115,6 +118,23 @@ CREATE TABLE "barber_rate_history" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "barber_rate_history_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "attendance" (
+    "id" TEXT NOT NULL,
+    "branchId" TEXT NOT NULL,
+    "barberId" TEXT NOT NULL,
+    "workDate" TIMESTAMP(3) NOT NULL,
+    "status" "AttendanceStatus" NOT NULL DEFAULT 'PRESENT',
+    "checkIn" TEXT,
+    "checkOut" TEXT,
+    "note" TEXT,
+    "recordedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "attendance_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -251,6 +271,12 @@ CREATE UNIQUE INDEX "barbers_branchId_fullName_key" ON "barbers"("branchId", "fu
 CREATE INDEX "barber_rate_history_barberId_effectiveTo_idx" ON "barber_rate_history"("barberId", "effectiveTo");
 
 -- CreateIndex
+CREATE INDEX "attendance_branchId_workDate_idx" ON "attendance"("branchId", "workDate");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "attendance_barberId_workDate_key" ON "attendance"("barberId", "workDate");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "service_categories_branchId_name_key" ON "service_categories"("branchId", "name");
 
 -- CreateIndex
@@ -297,6 +323,12 @@ ALTER TABLE "barbers" ADD CONSTRAINT "barbers_branchId_fkey" FOREIGN KEY ("branc
 
 -- AddForeignKey
 ALTER TABLE "barber_rate_history" ADD CONSTRAINT "barber_rate_history_barberId_fkey" FOREIGN KEY ("barberId") REFERENCES "barbers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "attendance" ADD CONSTRAINT "attendance_branchId_fkey" FOREIGN KEY ("branchId") REFERENCES "branches"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "attendance" ADD CONSTRAINT "attendance_barberId_fkey" FOREIGN KEY ("barberId") REFERENCES "barbers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "service_categories" ADD CONSTRAINT "service_categories_branchId_fkey" FOREIGN KEY ("branchId") REFERENCES "branches"("id") ON DELETE CASCADE ON UPDATE CASCADE;

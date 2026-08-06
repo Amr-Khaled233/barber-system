@@ -17,6 +17,7 @@ import barberRoutes from './modules/barbers/barber.routes.js';
 import userRoutes from './modules/users/user.routes.js';
 import serviceRoutes from './modules/services/service.routes.js';
 import invoiceRoutes from './modules/invoices/invoice.routes.js';
+import attendanceRoutes from './modules/attendance/attendance.routes.js';
 import reportRoutes from './modules/reports/report.routes.js';
 import dashboardRoutes from './modules/dashboard/dashboard.routes.js';
 import systemRoutes from './modules/system/system.routes.js';
@@ -88,6 +89,7 @@ export function createApp() {
   app.use('/api/users', ...secured, userRoutes);
   app.use('/api/services', ...secured, serviceRoutes);
   app.use('/api/invoices', ...secured, invoiceRoutes);
+  app.use('/api/attendance', ...secured, attendanceRoutes);
   app.use('/api/reports', ...secured, reportRoutes);
   app.use('/api/system', ...secured, systemRoutes);
 

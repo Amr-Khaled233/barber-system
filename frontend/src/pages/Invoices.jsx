@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Receipt, Plus, Undo2, Eye, Check, Minus } from 'lucide-react';
+import { Receipt, Plus, Undo2, Eye, Check, Minus, RotateCcw } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext.jsx';
 import { useI18n } from '../i18n/index.jsx';
@@ -44,6 +44,8 @@ export default function Invoices() {
   const [paymentMethod, setPaymentMethod] = useState('CASH');
   // serviceId -> quantity
   const [picked, setPicked] = useState({});
+  // null = charge the list price; a number = the amount actually taken.
+  const [charged, setCharged] = useState(null);
 
   const invoices = data?.items ?? [];
   const barbers = (barbersData?.barbers ?? []).filter((b) => b.isActive);
@@ -61,6 +63,9 @@ export default function Invoices() {
       }, 0),
     [picked, services],
   );
+
+  const payable = charged === null || charged === '' ? total : Number(charged);
+  const discount = Math.round((total - payable) * 100) / 100;
 
   const toggleService = (id) =>
     setPicked((p) => {
@@ -85,6 +90,7 @@ export default function Invoices() {
     setBarberId('');
     setPicked({});
     setPaymentMethod('CASH');
+    setCharged(null);
   };
 
   const submit = async (e) => {
@@ -97,11 +103,16 @@ export default function Invoices() {
       showToast(t('invoices.pickServices'), 'error');
       return;
     }
+    if (payable > total) {
+      showToast(t('invoices.discountTooBig'), 'error');
+      return;
+    }
     try {
       await post('/invoices', {
         branchId: activeBranchId !== 'all' ? activeBranchId : branches[0]?.id,
         barberId,
         paymentMethod,
+        ...(discount > 0 ? { total: payable } : {}),
         items: Object.entries(picked).map(([serviceId, quantity]) => ({ serviceId, quantity })),
       });
       showToast(t('invoices.createdOk'));
@@ -248,7 +259,7 @@ export default function Invoices() {
             </button>
             <button className="btn-primary" onClick={submit} disabled={saving}>
               {saving ? <Spinner /> : <Check size={16} />}
-              {money(total)}
+              {money(payable)}
             </button>
           </>
         }
@@ -375,11 +386,58 @@ export default function Invoices() {
             </div>
           </div>
 
-          <div className="rounded-lg bg-ink-50 dark:bg-ink-800/50 p-3 flex justify-between items-center">
-            <span className="font-bold">{t('invoices.total')}</span>
-            <span className="text-xl font-extrabold tabular-nums text-gold-600 dark:text-gold-400">
-              {money(total)}
-            </span>
+          {/* The list price is what the services add up to; the cashier can
+              charge less. The gap is shown as a discount so it is never a
+              silent change. */}
+          <div className="rounded-lg bg-ink-50 dark:bg-ink-800/50 p-3 space-y-2.5">
+            <div className="flex justify-between items-center text-sm">
+              <span className="text-ink-500">{t('invoices.listTotal')}</span>
+              <span className="tabular-nums">{money(total)}</span>
+            </div>
+
+            <div className="flex justify-between items-center gap-3">
+              <div className="min-w-0">
+                <span className="font-bold block">{t('invoices.amountPaid')}</span>
+                <span className="text-[11px] text-ink-500">{t('invoices.editTotalHint')}</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {discount !== 0 && (
+                  <button
+                    type="button"
+                    className="btn-ghost btn-sm !px-2"
+                    title={t('invoices.resetTotal')}
+                    onClick={() => setCharged(null)}
+                  >
+                    <RotateCcw size={14} />
+                  </button>
+                )}
+                <input
+                  type="number"
+                  min={0}
+                  max={total}
+                  step="0.5"
+                  className="input !w-32 text-lg font-extrabold tabular-nums
+                             text-gold-600 dark:text-gold-400"
+                  value={charged === null ? total : charged}
+                  onChange={(e) => setCharged(e.target.value)}
+                  onFocus={(e) => e.target.select()}
+                />
+              </div>
+            </div>
+
+            {discount > 0 && (
+              <div className="flex justify-between items-center text-sm pt-2 border-t border-ink-200 dark:border-ink-700">
+                <span className="text-ink-500">{t('invoices.discount')}</span>
+                <span className="tabular-nums font-semibold text-rose-600 dark:text-rose-400">
+                  − {money(discount)}
+                </span>
+              </div>
+            )}
+            {payable > total && (
+              <p className="text-xs text-red-600 dark:text-red-400 pt-1">
+                {t('invoices.discountTooBig')}
+              </p>
+            )}
           </div>
         </form>
       </Modal>
@@ -441,6 +499,20 @@ export default function Invoices() {
             </div>
 
             <div className="rounded-lg bg-ink-50 dark:bg-ink-800/50 p-3 space-y-1.5 text-sm">
+              {detail.discount > 0 && (
+                <>
+                  <div className="flex justify-between">
+                    <span className="text-ink-500">{t('invoices.listTotal')}</span>
+                    <span className="tabular-nums">{money(detail.subtotal)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-ink-500">{t('invoices.discount')}</span>
+                    <span className="tabular-nums text-rose-600 dark:text-rose-400">
+                      − {money(detail.discount)}
+                    </span>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between font-bold text-base">
                 <span>{t('invoices.total')}</span>
                 <span className="tabular-nums">{money(detail.total)}</span>

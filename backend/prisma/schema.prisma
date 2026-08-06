@@ -49,6 +49,13 @@ enum InvoiceStatus {
   REFUNDED
 }
 
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+  OFF
+}
+
 enum PaymentMethod {
   CASH
   CARD
@@ -92,6 +99,7 @@ model Branch {
   invoices        Invoice[]
   expenses        Expense[]
   auditLogs       AuditLog[]
+  attendance      Attendance[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -200,6 +208,7 @@ model Barber {
   invoices     Invoice[]
   invoiceItems InvoiceItem[]
   rateHistory  BarberRateHistory[]
+  attendance   Attendance[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -227,6 +236,34 @@ model BarberRateHistory {
 
   @@index([barberId, effectiveTo])
   @@map("barber_rate_history")
+}
+
+/// Who turned up and when. One row per barber per day, so re-recording a day
+/// corrects it rather than piling up duplicates.
+model Attendance {
+  id       String @id @default(uuid())
+  branchId String
+  barberId String
+
+  /// Midnight UTC of the working day, so a day has one unambiguous key.
+  workDate DateTime
+
+  status   AttendanceStatus @default(PRESENT)
+  checkIn  String? // "HH:mm" — what the owner writes down, not a timestamp
+  checkOut String?
+  note     String?
+
+  recordedBy String?
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  barber Barber @relation(fields: [barberId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([barberId, workDate])
+  @@index([branchId, workDate])
+  @@map("attendance")
 }
 
 // ---------------------------------------------------------------- catalog
