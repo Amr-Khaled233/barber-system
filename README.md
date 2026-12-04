@@ -8,11 +8,12 @@ Billing and commission tracking for a chain of barber shops. A cashier writes th
 
 ## 🚀 Quick start (one command)
 
-Everything is pre-configured. You need only **Docker Desktop**.
+Everything is pre-configured. You need only **Docker Desktop**. Copy the example environment first; its values are for local development only.
 
 ```bash
 git clone https://github.com/Amr-Khaled233/barber-system.git
 cd barber-system
+cp .env.example .env
 docker compose up --build
 ```
 
@@ -108,7 +109,7 @@ barber system/
 ├── vercel.json                   # one project, two services, one domain
 ├── docker-compose.yml            # db + api + web + adminer
 ├── docker-compose.override.yml   # dev overrides: bind mounts + hot reload
-├── .env                          # ready-to-run configuration
+├── .env.example                  # local configuration; copy to .env
 │
 ├── backend/                      # Node 20 · Express · Prisma · PostgreSQL
 │   ├── api/index.js              # serverless entry (fallback — see DEPLOY.md)
@@ -288,7 +289,7 @@ The defaults are tuned for a zero-friction demo. Before deploying for real:
 
 1. Replace `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` with 32+ random bytes each
 2. Change `POSTGRES_PASSWORD` and all seeded account passwords
-3. Remove `.env` from version control and inject secrets through your platform
+3. Keep `.env` out of version control (it is git-ignored) and inject secrets through your platform
 4. Set `NODE_ENV=production`. `CORS_ORIGIN` is only needed when the frontend is on a different domain than the API — same-origin deployments are detected automatically
 5. Configure SMTP so password resets actually reach people
 6. Put TLS in front of the stack and stop publishing the Postgres port
