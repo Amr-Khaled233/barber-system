@@ -37,3 +37,7 @@ prisma/*.db-journal
 coverage/
 .cache/
 tmp/
+
+# local environment (copy from .env.example)
+.env
+.env.local
