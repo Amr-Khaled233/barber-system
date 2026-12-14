@@ -1,5 +1,9 @@
 # 💈 Barber System — Multi-Branch Salon Billing & Commission
 
+![barber-system cover](docs/cover.png)
+
+Multi-branch billing and commission system · run it locally with one command: `docker compose up --build`.
+
 نظام إدارة سلسلة صالونات حلاقة متعددة الفروع — الكاشير بيعمل الفاتورة ويختار مين اللي حلق، والنسبة بتتحسب تلقائي، والمالك بيشوف كل حلاق حلق كام ودخّل كام وليه كام.
 
 Billing and commission tracking for a chain of barber shops. A cashier writes the invoice and picks who did the cut; the commission is computed automatically. The owner sets each barber's rate and sees exactly what everyone earned. Strict per-branch data isolation, bilingual (AR/EN) RTL-aware UI, light and dark themes.
